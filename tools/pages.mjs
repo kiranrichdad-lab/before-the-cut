@@ -1,5 +1,6 @@
 // Regenerate the known static Pages build. No network or GitHub operations.
-import {copyFileSync,readFileSync,readdirSync} from 'node:fs';
+import {copyFileSync,readFileSync,readdirSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 const root=new URL('../',import.meta.url);
 const base='https://kiranrichdad-lab.github.io/before-the-cut';
@@ -16,4 +17,12 @@ for(const name of readdirSync(new URL('dist/',root))){
  if(!/\.(?:css|js|json|html)$/.test(name))continue;
  copyFileSync(new URL('dist/'+name,root),new URL(name,root));
 }
+// The Pages CDN can refresh HTML before cached scripts and styles. Keep each
+// public asset URL bound to the bytes shipped with this HTML revision.
+const index=new URL('index.html',root);
+const html=readFileSync(index,'utf8').replace(/(src|href)="([a-z]+\.(?:js|css))"/g,(_,attr,file)=>{
+ const stamp=createHash('sha256').update(readFileSync(new URL(file,root))).digest('hex').slice(0,12);
+ return attr+'="'+file+'?v='+stamp+'"';
+});
+writeFileSync(index,html);
 console.log('Refreshed the root Pages assets. Review changes before publishing.');

@@ -208,7 +208,7 @@
      set('offerReview','The coordinator combines checked offers and avoids unnecessary changes. No stock is reserved.');
      const available=config&&!run&&!rootError;
      set('consult',available?'Ask '+label(id):'Model settings');
-     set('consultNote',available?'Send this request through '+new URL(config.url).hostname+'. '+(config.url===CutModel.localRouter?'Local model.':'Provider charges may apply.'):'Local calculation. Connect a model to request a separate explanation.');
+     set('consultNote',available?'The model chooses a focus. Figures come from the checked offer. Send this request through '+new URL(config.url).hostname+'. '+(config.url===CutModel.localRouter?'Local model.':'Provider charges may apply.'):'Local calculation. Connect a model to request a separate explanation.');
      $('consult').disabled=!!run||rootError;
      $('offerCard').showModal();
    }catch(e){warning(e.message)}
@@ -500,7 +500,7 @@
      return;
    }
    const ctl=run=new AbortController(),current=revision;
-   const pending=notice('Model · advisory','Reading the request…');
+   const pending=notice(consult?'Workshop review · Checked facts':'Model · advisory','Reading the request…');
    $('ask').disabled=true;$('send').setAttribute('aria-label','Stop');set('send','■');
    try{
      await ready;
@@ -514,7 +514,11 @@
          set('proofValue',baseline+' originally → '+total+' of '+qty+' possible from this shop alone. The plan is unchanged.');
          hide('proofCard',false);
        }
-       calls.push({agent:e.agent,action:e.tool||e.type,detail:e.status});
+       calls.push({agent:e.agent,action:e.type==='focus'?'Model focus':e.tool||e.type,detail:e.type==='focus'?e.tool:e.status});
+       if(e.type==='focus'&&e.agent==='coordinator'&&e.status==='ok'&&!$('proofCard').hidden){
+         const focus={CUTS:'cut effort',COVERAGE:'coverage',LAYOUT:'layout'};
+         set('proofValue',$('proofValue').textContent+' Model focus · '+focus[e.tool]+'.');
+       }
        if(e.status==='start'){
          const step=ids.includes(e.tool)?'Asking '+label(e.tool):e.tool==='website_offer'?'Checking the workshop offer':
           e.tool==='website_read_plan'?'Replaying the layout':e.tool==='website_try_size'?'Checking a different size':e.tool==='website_read_request'?'Checking the request':e.tool==='website_find_panels'?'Comparing offers':

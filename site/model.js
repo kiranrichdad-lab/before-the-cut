@@ -244,6 +244,23 @@
     const wrongCall = 'The model did not call the requested tool with the exact approved dimensions.';
     let requests = 0, tools = 0;
     const consulted = new Set();
+    // A model may prioritize one aspect of a shop's offer. It has no authority
+    // to book a job or state a capacity. All measurements come from the tool.
+    let directOffer;
+    function explain(answer, offer, agent) {
+      const tag=answer.trim().toUpperCase();
+      const {total,baseline,missing,workshop:w,request:q}=offer;
+      const shop=w.id==='mill'?'North Mill':'East Studio';
+      const count=total+' of '+q.qty+' panels fit at '+shop+' alone.';
+      const facts={
+        COVERAGE: count+' '+(missing?missing+' still needed. Check another workshop.':'The whole request fits in this layout.'),
+        LAYOUT: shop+' can fit '+baseline+' in the original layout and '+total+' in the proposed layout.'+(missing?' The class still needs '+missing+'.':''),
+        CUTS: count+' The proposed layout uses '+w.cuts+' of '+w.cutLimit+' allowed cuts with a '+w.kerfMm+' mm blade.'+(missing?' Shortfall: '+missing+'.':'')
+      };
+      const matched=Object.hasOwn(facts,tag);
+      event('focus',agent,matched?'ok':'blocked',matched?tag:'No supported focus');
+      return (matched?facts[tag]:'Model suggestion withheld. '+facts.COVERAGE)+' Simulation only. No stock reserved.';
+    }
 
     function safe(value) {
       requireThat(typeof value === 'string' && (!key || !value.includes(key)),
@@ -258,7 +275,7 @@
       controller.signal.throwIfAborted();
       requireThat(++requests <= limits.requests, budget);
       const cap = router === routers[0] ? 'max_completion_tokens' : 'max_tokens';
-      const body = safe(JSON.stringify({ model, stream: true, [cap]: limits.tokens, messages,
+      const body = safe(JSON.stringify({ model, stream: true, [cap]: directed && router===localRouter ? 110 : limits.tokens, messages,
         ...(definitions.length ? { tools: definitions } : {}),
         ...(force ? { tool_choice: { type: 'function', function: { name: force } }, parallel_tool_calls: false } : {}) }));
       requireThat(body.length <= 48000, 'This question has too much evidence for one turn.');
@@ -363,7 +380,17 @@
         requireThat(!force || !finalStep, budget);
         const answer = await complete(agent, messages, finalStep ? [] : definitions, force);
         if (force) requireThat(answer.tool_calls?.length === 1 && answer.tool_calls[0].function.name === force, wrongCall);
-        if (!answer.tool_calls) return { text: answer.content, evidence };
+        if (!answer.tool_calls) {
+          if (directed) {
+            const checked=scope?evidence:directOffer;
+            requireThat(checked,refused);
+            return {text:explain(answer.content,checked,agent),evidence};
+          }
+          // This is a planning tool. Reject common operational overclaims in
+          // ordinary free text too. Advisory prose is never used for export.
+          const unsafe=/\b(?:ready to (?:proceed|start|ship|cut|fulfi[l]+)|(?:have|has|is|are|was|were|successfully) (?:been )?(?:booked|reserved|ordered|confirmed|allocated stock)|guaranteed (?:delivery|stock|supply)|(?:order|reservation|booking) (?:is )?(?:placed|accepted|confirmed))\b/i;
+          return { text: unsafe.test(answer.content)?'Model suggestion withheld. This simulation cannot confirm inventory or place an order. Review the checked layout.':answer.content, evidence };
+        }
         requireThat(!finalStep, budget);
         messages.push(answer);
         // Validate the complete set before dispatching any part of the batch.
@@ -392,6 +419,10 @@
             const summary = peers.includes(id) ? checkedOffer(id, args, result.offer) : null;
             if (force) requireThat(scope ? checkedOffer(consult, scope, result) : summary, refused);
             messages.push({ role: 'tool', tool_call_id: callId, content });
+            if(force) {
+              if(!scope) directOffer=result.offer;
+              messages.push({role:'user',content:'For the checked simulation, select the most useful next explanation. Reply with exactly one word: COVERAGE for a shortfall, LAYOUT for changed capacity, or CUTS for cutting effort. Do not write any other text.'});
+            }
             event(type, agent, result.ok === false ? 'blocked' : 'ok', id, summary);
           } catch (error) {
             event(type, agent, 'error', id);

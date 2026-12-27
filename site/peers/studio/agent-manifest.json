@@ -1,0 +1,40 @@
+{
+  "brand": "Before the Cut / Studio",
+  "networks": [
+    {
+      "name": "studio",
+      "front_man": "studio_planner",
+      "hocon": "./studio.network.json",
+      "description": "Check a simulated studio sheet for spare panels, keeping two existing jobs intact and respecting its cut budget.",
+      "sample_queries": [
+        "How many 150 by 200 mm classroom panels can this workshop offer towards a request for 12?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.openai.com/v1",
+    "mock": false,
+    "publisher_funded": false,
+    "byok_router": "https://api.openai.com/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": []
+  },
+  "actions": {
+    "version": 1,
+    "agentTools": [
+      "offer"
+    ],
+    "effects": {
+      "offer": "read"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "direct_byok": true,
+    "browser_mock": false,
+    "public_mcp_facade": false
+  }
+}

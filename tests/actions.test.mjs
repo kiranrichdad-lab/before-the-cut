@@ -198,7 +198,7 @@ test('model protocol can delegate to a checked peer and consult the verifier in 
   });
   const reply = await CutModel.run({
     ...CutActions.create(state), request: 'Ask the mill and review a larger panel.',
-    config: { key: 'offline-fixture-only', url: CutModel.routers[0], model: 'gpt-4.1-mini' }
+    config: { key: 'offline-fixture-only', url: CutModel.routers[0], model: 'gpt-5.4-mini' }
   });
   assert.equal(reply, 'Both checks have finished.');
   assert.equal(bodies.length, 7);

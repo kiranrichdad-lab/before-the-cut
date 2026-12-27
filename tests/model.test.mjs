@@ -3,9 +3,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import '../site/geometry.js';
 import '../site/engine.js';
 import '../site/model.js';
+import '../site/actions.js';
 
 const origin = 'https://workshop.example';
 const base = origin + '/classroom';
@@ -19,7 +21,7 @@ function site(name) {
 const school = site('school'), mill = site('mill'), studio = site('studio');
 const size = { w: 150, h: 200, qty: 12 };
 const spec = { material: 'Birch ply', thickness: 6 };
-const config = { key: 'unit-test-only-dummy-value', url: CutModel.routers[0], model: 'gpt-4.1-mini' };
+const config = { key: 'unit-test-only-dummy-value', url: CutModel.routers[0], model: 'gpt-5.4-mini' };
 const action = execute => ({ description: 'Read this test site.', effect: 'read', execute });
 
 function scenario(overrides = {}) {
@@ -284,3 +286,229 @@ test('cancellation stops a turn even if a tool ignores the signal', async t => {
   await assert.rejects(task.run, /stopped/);
   assert.equal(sent.length, 1);
 });
+
+// The explicit path uses real grants and checked layout evidence. Only the
+// router's transport is replaced. A tool call must originate in its response.
+function classroom(consult, sites = { mill, studio }) {
+  const doc = CutEngine.plan(school, sites, { ...spec, ...size });
+  return scenario({ ...CutActions.create({ school, sites, doc }), consult });
+}
+
+function streamedTool(id) {
+  return sse([
+    { role: 'assistant', content: '' },
+    { tool_calls: [{ index: 0, type: 'function', id: 'call-' + id, function: { name: id, arguments: '' } }] },
+    { tool_calls: [{ index: 0, id: 'call-' + id, function: { name: id, arguments: '{"w":1' } }] },
+    { tool_calls: [{ index: 0, id: null, function: { name: null, arguments: '50,"h":200,' } }] },
+    { tool_calls: [{ index: 0, function: { arguments: '"qty":12}' } }] }, {}
+  ], 'tool_calls');
+}
+function explicitReplies(id) {
+  return [streamedTool(id), streamedTool('website_offer'), sse([{ content: 'Workshop reply.' }, {}], 'stop'),
+    sse([{ content: 'Coordinator reply.' }, {}], 'stop')];
+}
+
+for (const id of ['mill', 'studio']) {
+  test('explicit ' + id + ' consultation forces exactly two named calls and two tool-free summaries', async t => {
+    const sent = intercept(t, ...explicitReplies(id));
+    const task = classroom(id);
+    assert.equal(await task.run(), 'Coordinator reply.');
+    assert.equal(sent.length, 4);
+    for (const [index, name] of [[0, id], [1, 'website_offer']]) {
+      const req = sent[index];
+      assert.deepEqual(req.tool_choice, { type: 'function', function: { name } });
+      assert.equal(req.parallel_tool_calls, false);
+      assert.deepEqual(req.tools.map(tool => tool.function.name), [name]);
+      for (const key of Object.keys(size)) {
+        assert.deepEqual(req.tools[0].function.parameters.properties[key].enum, [size[key]]);
+      }
+    }
+    for (const req of sent.slice(2)) {
+      assert.equal(req.tools, undefined);
+      assert.equal(req.tool_choice, undefined);
+    }
+    assert.equal(sent[0].messages[0].content, school.network.tools[0].instructions);
+    assert.equal(sent[1].messages[0].content, (id === 'mill' ? mill : studio).network.tools[0].instructions);
+    assert.deepEqual(JSON.parse(sent[1].messages[1].content), size);
+    for (const req of sent.slice(1, 3)) assert(!req.options.body.includes('Class 8A'));
+    assert(sent.every(req => req.model === config.model && req.url === config.url + '/chat/completions'));
+    const payload = JSON.parse(sent[3].messages.at(-1).content);
+    assert.equal(payload.explanation, 'Workshop reply.');
+    assert.equal(payload.offer.workshop.id, id);
+    assert.deepEqual(task.events.filter(e => e.evidence).map(e => e.evidence), [
+      { id, revision: 1, ...size, total: 6, baseline: 3, missing: 6 }
+    ]);
+  });
+}
+
+test('an unforced turn can correct a rejected size and still reach the workshop', async t => {
+  const sent = intercept(t, json(call('mill', { ...size, w: 151 })), ...explicitReplies('mill'));
+  const task = classroom(undefined);
+  assert.equal(await task.run(), 'Coordinator reply.');
+  assert.equal(sent.length, 5);
+  assert(sent.every(req => req.tool_choice === undefined));
+  assert.equal(JSON.parse(sent[1].messages.at(-1).content).ok, false);
+  const statuses = task.events.filter(e => e.tool === 'mill').map(e => e.status);
+  assert.deepEqual(statuses, ['start', 'blocked', 'start', 'ok']);
+  assert.equal(JSON.parse(sent[4].messages.at(-1).content).offer.total, 6);
+});
+
+test('explicit permission must already exist for the requested workshop before any inference', async t => {
+  const sent = intercept(t);
+  for (const invalid of [null, '', false, ['mill'], 'other']) {
+    await assert.rejects(classroom(invalid).run, /Select one/);
+  }
+  await assert.rejects(classroom('studio', { mill }).run, /approval/);
+  const task = classroom('mill');
+  task.params.actions.website_read_request.execute = () => ({ request: size, ok: true });
+  await assert.rejects(task.run, /approval/);
+  assert.equal(sent.length, 0);
+});
+
+test('an explicit consultation rejects absent, duplicate, extra, malformed or changed tool arguments', async t => {
+  const invalid = [
+    answer('No tool used'), json(call('studio', size)), json(call('mill', size), call('mill', size, 'b')),
+    json(call('mill')), json(call('mill', { ...size, h: 201 })), json(call('mill', { ...size, notes: 'secret' })),
+    json(call('mill', { ...size, qty: '12' })), json(call('mill', { ...size, qty: 0 })),
+    ...['{', '{"w":60,"w":150,"h":200,"qty":12}'].map(raw =>
+      json({ ...call('mill'), function: { name: 'mill', arguments: raw } }))
+  ];
+  const sent = intercept(t, ...invalid);
+  for (let i = 0; i < invalid.length; i++) {
+    const task = classroom('mill');
+    let attempts = 0;
+    task.params.peers.mill = () => { attempts++; };
+    await assert.rejects(task.run, /exact approved/);
+    assert.equal(attempts, 0);
+    assert(!task.events.some(e => e.evidence));
+  }
+  assert.equal(sent.length, invalid.length);
+});
+
+test('no plain-text substitute or changed peer dimensions can stand in for a checked offer', async t => {
+  const invalid = [answer('I think it fits'), json(call('website_offer', { ...size, qty: 10 })),
+    json(call('website_offer', { ...size, tag: 'hidden' })), json(call('website_read_request'))];
+  const sent = intercept(t, ...invalid.flatMap(bad => [json(call('studio', size)), bad]));
+  for (let i = 0; i < invalid.length; i++) {
+    const task = classroom('studio');
+    await assert.rejects(task.run, /exact approved/);
+    assert(!task.events.some(e => e.evidence || e.tool === 'website_offer'));
+  }
+  assert.equal(sent.length, invalid.length * 2);
+});
+
+test('denied, stale or inconsistent local evidence never reaches a model summary', async t => {
+  const corruptions = [
+    () => null, () => ({ ok: false }), () => ({ ok: true }),
+    r => ({ ...r, missing: 0 }), r => ({ ...r, request: { ...r.request, qty: 24 } }),
+    r => ({ ...r, workshop: { ...r.workshop, id: 'studio' } })
+  ];
+  const sent = intercept(t, ...corruptions.flatMap(() => [
+    json(call('mill', size)), json(call('website_offer', size))
+  ]));
+  for (const change of corruptions) {
+    const task = classroom('mill');
+    const load = task.params.peers.mill;
+    task.params.peers.mill = args => {
+      const peer = load(args);
+      const original = peer.actions.website_offer.execute;
+      peer.actions.website_offer.execute = q => change(original(q));
+      return peer;
+    };
+    await assert.rejects(task.run, /No checked offer/);
+    assert(!task.events.some(e => e.evidence || (e.status === 'ok' && e.tool === 'website_offer')));
+  }
+  assert.equal(sent.length, corruptions.length * 2);
+});
+
+test('a summary that attempts another tool fails without running it', async t => {
+  const sent = intercept(t, json(call('mill', size)), json(call('website_offer', size)), answer('Checked.'),
+    json(call('studio', size)));
+  const task = classroom('mill');
+  await assert.rejects(task.run, /limit/);
+  assert.equal(sent.length, 4);
+  assert(!task.events.some(e => e.tool === 'studio'));
+});
+
+test('compatible stream accepts an empty usage trailer and a terminal stop after a complete call', async t => {
+  const packets = [
+    { choices: [{ index: 0, delta: { role: 'assistant', content: null }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: { tool_calls: [call('website_read_request')] }, finish_reason: null }] },
+    { choices: [{ index: 0, finish_reason: 'stop' }] },
+    { choices: [], usage: { total_tokens: 123 }, timings: {} }
+  ];
+  const body = 'data:\n\n' + packets.map(p => 'data: ' + JSON.stringify(p) + '\n\n').join('') + 'data: [DONE]\n\n';
+  const sent = intercept(t, new Response(body, { headers: { 'Content-Type': 'Text/Event-Stream' } }), answer('Read.'));
+  const task = scenario();
+  assert.equal(await task.run(), 'Read.');
+  assert.deepEqual(task.executed, ['request']);
+  assert.equal(sent.length, 2);
+});
+
+test('streams reject a cut-off reason, changed ID, missing ID and duplicated call IDs', async t => {
+  const first = call('website_read_request');
+  const replies = [
+    sse([{ tool_calls: [first] }, {}], 'length'),
+    sse([{ tool_calls: [first] }, { tool_calls: [{ index: 0, id: 'new' }] }], 'tool_calls'),
+    sse([{ tool_calls: [{ ...first, id: null }] }], 'tool_calls'),
+    sse([{ tool_calls: [first, first] }], 'tool_calls')
+  ];
+  intercept(t, ...replies);
+  for (let i = 0; i < replies.length; i++) {
+    const task = scenario();
+    await assert.rejects(task.run, /incomplete/);
+    assert.deepEqual(task.executed, []);
+  }
+});
+
+const script = readFileSync(new URL('../site/model.js', import.meta.url), 'utf8');
+const originLocal = 'http://127.0.0.1:8787';
+const local = { url: originLocal + '/v1', key: '', model: 'local-tool-caller' };
+function modelAt(location, fetch) {
+  return runInNewContext(script + '\nglobalThis.CutModel', {
+    location, URL, fetch, AbortController, TextDecoder, setTimeout, clearTimeout
+  });
+}
+test('keyless local inference is confined to one literal origin and protocol', () => {
+  for (const url of ['http://localhost:8787', 'http://127.0.0.1:8788', 'https://127.0.0.1:8787',
+    'https://kiranrichdad-lab.github.io', 'file:///sample/index.html']) {
+    const model = modelAt(new URL(url));
+    assert.equal(model.localRouter, null);
+    assert.equal(model.routers.length, 4);
+    assert.throws(() => model.validateConfig(local));
+    assert.throws(() => model.validateConfig({ ...local, key: config.key }));
+  }
+  assert.equal(modelAt({ origin: originLocal, protocol: 'https:' }).localRouter, null);
+});
+
+test('same-origin llama-server completes a streamed consultation without Authorization or cookies', async () => {
+  const responses = explicitReplies('studio');
+  const sent = [];
+  const model = modelAt(new URL(originLocal), async (url, options) => {
+    sent.push({ url, options });
+    return responses.shift();
+  });
+  assert.equal(model.localRouter, local.url);
+  assert.deepEqual([...model.routers], [...CutModel.routers, local.url]);
+  for (const invalid of [
+    { ...local, key: config.key }, { ...local, key: null }, { ...local, key: undefined },
+    { ...config, key: '' }, { ...local, model: 'bad model' }, { ...local, url: originLocal + '/else' }
+  ]) await assert.rejects(model.run({ ...classroom('studio').params, config: invalid }));
+  assert.equal(sent.length, 0);
+  const response = await model.run({ ...classroom('studio').params, config: local });
+  assert.equal(response, 'Coordinator reply.');
+  assert.equal(sent.length, 4);
+  for (const { url, options } of sent) {
+    assert.equal(url, local.url + '/chat/completions');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.redirect, 'error');
+    assert(!new Headers(options.headers).has('authorization'));
+    assert(!options.body.includes(config.key));
+    assert.equal(JSON.parse(options.body).model, local.model);
+  }
+  responses.push(answer('Remote.'));
+  assert.equal(await model.run(scenario().params), 'Remote.');
+  assert.equal(sent.at(-1).url, config.url + '/chat/completions');
+  assert.equal(sent.at(-1).options.headers.Authorization, 'Bearer ' + config.key);
+});
+

@@ -189,7 +189,7 @@ async function exercise(browser, viewport, offlineMill = false) {
     await checkDownload(page,{total:8,baseline:4,kerf:4});
     await page.click('#applyAlt');
     await total(12);
-    await checkDownload(page,{h:190,kerf:4});
+    await checkDownload(page,{h:199,kerf:4});
     await page.click('#reset');
     await page.fill('#width','140');
     await page.fill('#height','180');

@@ -146,10 +146,10 @@ test('the four-millimetre blade requires explicit approval before panel dimensio
   tally(8);
   assert.equal(get('height').value,'200');
   assert(!get('counter').hidden);
-  assert.match(get('applyAlt').textContent,/150 × 190/);
+  assert.match(get('applyAlt').textContent,/150 × 199/);
   await act('applyAlt');
   tally(12);
-  assert.equal(get('height').value,'190');
+  assert.equal(get('height').value,'199');
   assert(get('wideCut').checked);
   assert(get('counter').hidden);
   await act('activity');
@@ -441,4 +441,62 @@ test('hosted model fixture calls the real read-plan tool and sees evidence only 
   assert.match(get('events').textContent,/website_read_plan/);
   assert(!get('events').textContent.includes(key));
   tally(6);
+});
+test('workshop review shows capacities, assignment and revised cut budget separately',async t=>{
+  const {get,act,tally,toggle}=boot(t);
+  assert.equal(get('beforeCount').textContent,'6');
+  assert.equal(get('afterCount').textContent,'12');
+  await act('reviewmill');
+  assert(get('offerCard').open);
+  assert.match(get('offerTitle').textContent,/North Mill can supply up to 6/);
+  assert.match(get('offerBars').textContent,/3 panels.*6 panels/);
+  assert.match(get('offerAssigned').textContent,/6 panels in 9 cuts/);
+  get('offerCard').close();
+  await toggle('millLock',true);
+  await act('reviewmill');
+  assert.match(get('offerTitle').textContent,/up to 3/);
+  assert.match(get('offerRule').textContent,/locked/);
+  tally(9);
+  get('offerCard').close();
+  await act('reset');
+  await toggle('wideCut',true);
+  assert.match(get('counterText').textContent,/height by 1 mm for 12 of 12 panels in 18 cuts/);
+  tally(8);
+});
+
+test('explicit workshop request renders a checked fact separately from model prose',async t=>{
+  const calls=[],dims={w:150,h:200,qty:12};
+  const {get,act,tally}=hosted(t,{router(options){
+    const body=JSON.parse(options.body);calls.push(body);
+    const n=calls.length;
+    const name=n===1?'mill':'website_offer';
+    const message=n<=2?{content:null,tool_calls:[{id:'id'+n,type:'function',function:{name,arguments:JSON.stringify(dims)}}]}:
+        {content:n===3?'Single shop checked.':'Test summary.'};
+    return new Response(JSON.stringify({choices:[{message,finish_reason:n<=2?'tool_calls':'stop'}]}),{headers:{'Content-Type':'application/json'}});
+  }});
+  await act('sourceButton');
+  get('permitstudio').checked=false;
+  await act('allow');tally(6);
+  await act('settings');
+  assert.equal(get('model').value,'gpt-5.4-mini');
+  get('key').value='synthetic-test-only';
+  await act('setProvider','submit');
+  await act('reviewmill');
+  assert.equal(get('consult').textContent,'Ask North Mill');
+  assert.equal(calls.length,0);
+  await act('consult');
+  for(let i=0;i<24&&get('ask').disabled;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.length,4,get('conversation').textContent);
+  assert.deepEqual(calls.map(c=>c.tool_choice?.function?.name),['mill','website_offer',undefined,undefined]);
+  assert.equal(calls[0].model,'gpt-5.4-mini');
+  assert.deepEqual(JSON.parse(calls[1].messages[1].content),dims);
+  assert.equal(get('proofCard').hidden,false);
+  assert.match(get('proofValue').textContent,/3 originally → 6 of 12/);
+  assert.match(get('conversation').textContent,/Test summary/);
+  assert.doesNotMatch(get('proofCard').textContent,/Test summary/);
+  await act('inspectProof');
+  assert.match(get('events').textContent,/mill_planner.*website_offer/);
+  get('audit').close();
+  await act('reset');
+  assert(get('proofCard').hidden);
 });

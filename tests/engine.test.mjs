@@ -255,15 +255,20 @@ test('counteroffers do not revise the request and respect each workshop’s own 
   const doc=plan(school,peers,request);
   assert.deepEqual([doc.result.total,doc.result.baseline,doc.result.missing],[8,4,4]);
   assert.deepEqual(doc.request,request);
-  assert.deepEqual(doc.alternative.request,{...request,h:190});
+  assert.deepEqual(doc.alternative.request,{...request,h:199});
   assert.equal(doc.alternative.total,12);
-  assert.equal(doc.alternative.delta,10);
+  assert.equal(doc.alternative.delta,1);
+  assert.equal(doc.alternative.cuts,18);
+  assert.match(doc.events.at(-1).detail,/18 cuts.*height by 1 mm/);
   assert.deepEqual(doc.alternative.participants,['mill','studio']);
   const accepted=plan(school,peers,doc.alternative.request);
   assert.equal(accepted.result.total,12);
+  assert.equal(accepted.result.cuts,18);
+  assert.equal(plan(school,peers,{...request,h:198}).result.total,8);
+  assert.equal(plan(school,peers,{...request,h:190}).result.cuts,20);
   assert.deepEqual(recheck(doc,peers),doc.result);
   for (const mutate of [
-    a=>a.total++,a=>a.delta++,a=>a.request.w--,a=>a.participants.pop()
+    a=>a.total++,a=>a.delta++,a=>a.request.w--,a=>a.cuts++,a=>a.participants.pop()
   ]) {
     const changed=structuredClone(doc);
     mutate(changed.alternative);
@@ -273,7 +278,7 @@ test('counteroffers do not revise the request and respect each workshop’s own 
   assert.deepEqual(recheck(noProposal,peers),doc.result);
   for (const site of Object.values(peers)) site.network.metadata.policy.flexMm=0;
   assert.equal(plan(school,peers,request).alternative,null);
-  assert.throws(()=>offer(peers.mill,'mill',doc.alternative.request,10));
+  assert.throws(()=>offer(peers.mill,'mill',doc.alternative.request,1));
   assert.throws(()=>offer(peers.mill,'mill',doc.alternative.request,-1));
 });
 
@@ -337,5 +342,82 @@ test('invalid numbers are never reinterpreted as a valid smaller what-if request
     const response=reply(query,doc,peers,school);
     assert.doesNotMatch(response,/panels fit|what-if/i,query);
     assert.match(response,/whole|from 1 to|from 50 to/i,query);
+  }
+});
+
+test('equal coverage prefers the smallest allowed change and then fewer cuts across both axes',()=>{
+  const {school,peers}=fixtures();
+  for (const peer of Object.values(peers)) {
+    peer.network.metadata.policy={cutBudget:150,flexMm:1};
+  }
+  const q={...request,w:53,h:105,qty:54};
+  const doc=plan(school,peers,q);
+  assert.equal(doc.result.total,53);
+  const height=plan(school,peers,{...q,h:104},{findAlt:false}).result;
+  assert.deepEqual([height.total,height.cuts],[54,68]);
+  assert.deepEqual(doc.alternative.request,{...q,w:52});
+  assert.deepEqual([doc.alternative.delta,doc.alternative.total,doc.alternative.cuts],[1,54,67]);
+  assert.deepEqual(recheck(doc,peers),doc.result);
+});
+
+test('a later change with higher coverage is preferred over an earlier partial improvement',()=>{
+  const {school,peers}=fixtures();
+  const q={...request,w:150,h:200,qty:60};
+  for(const peer of Object.values(peers))peer.network.metadata.policy.flexMm=50;
+  const doc=plan(school,peers,q);
+  const all=[];
+  for(let delta=1;delta<=50;delta++)for(const axis of ['h','w']){
+    const candidate={...q,[axis]:q[axis]-delta};
+    const {total,cuts}=plan(school,peers,candidate,{findAlt:false,delta}).result;
+    all.push({request:candidate,total,cuts,delta});
+  }
+  all.sort((a,b)=>b.total-a.total || a.delta-b.delta || a.cuts-b.cuts);
+  const {participants,...best}=doc.alternative;
+  assert.deepEqual(best,all[0]);
+  assert(all.some(o=>o.delta<best.delta&&o.total>doc.result.total&&o.total<best.total));
+  assert.deepEqual(recheck(doc,peers),doc.result);
+});
+
+test('named workshops, exclusions and shop-specific constraints preserve scope',()=>{
+  const {school,peers}=fixtures(),doc=plan(school,peers,request);
+  const original=structuredClone({doc,peers});
+  const ask=q=>reply(q,doc,peers,school);
+  assert.match(ask('Can East Studio supply 12 panels alone?'),/East Studio alone, 6 of 12.*6 missing/);
+  assert.match(ask('What can the mill offer?'),/North Mill alone, 6 of 12/);
+  assert.match(ask('How many fit without the studio?'),/North Mill alone, 6 of 12/);
+  assert.match(ask('What if the mill is unavailable?'),/East Studio alone, 6 of 12/);
+  assert.match(ask('What if I lock the mill?'),/North Mill and East Studio, 9 of 12/);
+  assert.match(ask('What if I lock the mill alone?'),/North Mill alone, 3 of 12/);
+  assert.match(ask('What if the Studio uses a 4 mm blade?'),/East Studio with a 4 mm blade.*10 of 12/);
+  assert.deepEqual({doc,peers},original);
+});
+
+test('a hypothetical query cannot restore a workshop that was excluded from the plan',()=>{
+  const {school,peers}=fixtures();
+  const partial=plan(school,{studio:peers.studio},request);
+  assert.match(reply('North Mill alone?',partial,peers,school),/North Mill is unavailable or not selected/);
+  assert.match(reply('Will 18 fit?',partial,peers,school),/East Studio alone, 6 of 18/);
+  assert.match(reply('What if the Mill uses a 4 mm blade?',partial,peers,school),/unavailable or not selected/);
+  const none=plan(school,{},request);
+  assert.match(reply('Will 18 fit?',none,peers,school),/No workshop is available/);
+});
+
+test('shorthand counts, by-dimensions and plywood thickness produce measured answers',()=>{
+  const {school,peers}=fixtures(),doc=plan(school,peers,request);
+  const ask=q=>reply(q,doc,peers,school);
+  for(const text of ['Will 18 fit?','Can we fit 18?','What if I need 18 panels?'])
+    assert.match(ask(text),/12 of 18 panels fit.*6 missing/,text);
+  assert.match(ask('Are there any 180 by 210 panels?'),/8 of 12 panels fit at 180 × 210/);
+  assert.match(ask('Try 7 panels at 140 by 180 mm'),/7 of 7 panels fit at 140 × 180/);
+  assert.match(ask('Can we use 9 mm plywood instead?'),/9 mm birch ply.*0 of 12/);
+  assert.match(ask('Try 7 mm stock'),/supported plywood thickness/);
+});
+
+test('ambiguous constraints prompt clarification without inventing a result',()=>{
+  const {school,peers}=fixtures(),doc=plan(school,peers,request);
+  for(const text of ['Will 12 or 18 fit?', 'What about 9 mm?', 'Studio vs Mill?', 'Try 150 × 200 or 150 × 199',
+    'What if one workshop helps?','Can this workshop supply 12 panels?','How many fit on each shop?',
+    'How many fit in 10 cm by 12 cm?', 'Will 12 fit with a 3 mm blade and a 4 mm blade?']){
+    assert.match(reply(text,doc,peers,school),/Please specify one comparison/,text);
   }
 });

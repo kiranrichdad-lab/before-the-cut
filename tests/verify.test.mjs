@@ -105,9 +105,19 @@ test('audit checks smaller proposal separately against workshop size limits', t 
   for (const peer of Object.values(sites)) peer.network.metadata.stock.kerf = 4;
   const doc = plan(sites);
   assert.equal(doc.alternative.total, 12);
+  assert.deepEqual([doc.alternative.request.h,doc.alternative.delta,doc.alternative.cuts],[199,1,18]);
   accept(audit(doc), /8\/12 panels/);
+  const older = structuredClone(doc);
+  delete older.alternative.cuts;
+  older.alternative.delta=10;
+  older.alternative.request.h=190;
+  accept(audit(older), /8\/12 panels/);
   for (const edit of [
     d => d.alternative.total++,
+    d => d.alternative.cuts++,
+    d => d.alternative.delta=1.5,
+    d => d.alternative.delta=0,
+    d => d.alternative.delta=51,
     d => d.alternative.request.w--,
     d => d.alternative.participants.pop(),
     d => d.offers[0].policy.flexMm = 0,

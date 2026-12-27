@@ -107,6 +107,83 @@ async function checkDownload(page, expected) {
   await page.locator('#handoff').waitFor({state:'hidden'});
 }
 
+// Exercise the real handoff across two isolated browser contexts. No mocked
+// file results, shared local storage or public workshop destinations.
+async function exchange(browser,viewport) {
+  const contexts=[],issues=[],traffic=[];
+  const folder=async name=>{
+    const c=await browser.newContext({viewport,acceptDownloads:true,serviceWorkers:'block',reducedMotion:'reduce'});
+    contexts.push(c);
+    await c.routeWebSocket('**/*', ws=>{issues.push('Unexpected WebSocket');return ws.close()});
+    await c.route('**/*', route=>{
+      const u=new URL(route.request().url());
+      if(['data:','blob:'].includes(u.protocol))return route.continue();
+      if(u.origin!==origin||route.request().method()!=='GET'){
+        issues.push('Unexpected request');return route.abort();
+      }
+      traffic.push([name,u.pathname]);
+      return route.continue();
+    });
+    const p=await c.newPage();
+    p.setDefaultTimeout(7000);
+    p.on('pageerror',e=>issues.push(e.message));
+    return p;
+  };
+  const getFile=async(p,id)=>{
+    const [dl]=await Promise.all([p.waitForEvent('download'),p.click(id)]);
+    const buffer=await readFile(await dl.path());
+    const name=dl.suggestedFilename();
+    await dl.delete();
+    assert(buffer.length>100&&buffer.length<1048576);
+    return {name,mimeType:'application/json',buffer};
+  };
+  const fits=async p=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Exchange overflow: '+viewport.width);
+  try{
+    const work=await folder('workshop'),school=await folder('school');
+    await school.goto(origin+'/');
+    const destination=await school.locator('#networkCard .exchangeLink').getAttribute('href');
+    assert.equal(new URL(destination,origin+'/').href,origin+'/Workshop-Exchange.html');
+    await work.goto(new URL(destination,origin+'/').href);
+    await work.locator('#total').filter({hasText:/^6$/}).waitFor();
+    await fits(work);
+    await work.uncheck('#rotate');
+    await work.locator('#total').filter({hasText:/^3$/}).waitFor();
+    const file=await getFile(work,'#save');
+    assert.equal(file.name,'mill.network.json');
+    assert.equal(JSON.parse(file.buffer).metadata.stock.rotate,false);
+    await school.click('#workshops');
+    await school.click('#editor details.import > summary');
+    await school.setInputFiles('#policyFile',file);
+    await school.locator('#comparePolicy').filter({hasText:'12 → 9 of 12 panels'}).waitFor();
+    assert.equal(await school.textContent('#total'),'12');
+    assert(await school.isDisabled('#rotate'));
+    await fits(school);
+    await school.click('#applyRevision');
+    await school.locator('#total').filter({hasText:/^9$/}).waitFor();
+    await school.click('#download');
+    const returned=await getFile(school,'#json');
+    const actual=JSON.parse(returned.buffer);
+    verifyExport(actual,{total:9,locked:true});
+    assert.deepEqual(actual.importedRoles,['mill']);
+    assert.equal(actual.result.cuts,15);
+    await work.setInputFiles('#check',returned);
+    await work.locator('#checkState').filter({hasText:'Revision 2 matches. 3 panels assigned'}).waitFor();
+    await fits(work);
+    await work.fill('#version','3');
+    assert.equal(await work.textContent('#checkState'),'');
+    await work.setInputFiles('#check',returned);
+    await work.locator('#checkState').filter({hasText:/Review failed.*stale/i}).waitFor();
+    await fits(work);
+    assert(!traffic.some(([,p])=>p.startsWith('/peers/')));
+    assert.deepEqual(traffic.filter(([name,p])=>name==='workshop'&&p!=='/favicon.ico'),[['workshop','/Workshop-Exchange.html']]);
+    assert.deepEqual(issues,[]);
+    console.log('PASS Workshop Exchange',viewport.width,'two isolated contexts. Preview 12 to 9, accepted 9 in 15 cuts, mill 3. New revision rejects old plan.');
+  }finally{
+    for(const c of contexts)await c.close();
+  }
+}
+
+
 async function exercise(browser, viewport, offlineMill = false) {
   const context = await browser.newContext({viewport, reducedMotion:'reduce',
     acceptDownloads:true, serviceWorkers:'block'});
@@ -246,7 +323,10 @@ try {
   browser = await chromium.launch({executablePath,headless:true,
     args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
   console.log('Browser',browser.version(),'Node',process.version,'Playwright',require('playwright/package.json').version);
-  for (const viewport of [{width:1440,height:900},{width:390,height:844}]) await exercise(browser,viewport);
+  for (const viewport of [{width:1440,height:900},{width:390,height:844}]) {
+    await exercise(browser,viewport);
+    await exchange(browser,viewport);
+  }
   await exercise(browser,{width:390,height:844},true);
 } finally {
   server.close();

@@ -528,3 +528,100 @@ test('acceptance keeps the quoted cuts, quantity and workshop limits through exp
   await act('reset');
   tally(12);
 });
+
+function importedNetwork(role,version=2){
+  const network=JSON.parse(dist('peers/'+role+'/'+role+'.network.json'));
+  network.metadata.stock.rotate=false;
+  network.metadata.stock.version=version;
+  network.tools[0].instructions='External instructions that should be ignored';
+  return new Blob([JSON.stringify(network)]);
+}
+test('import previews the changed sheet, preserves uneditable rules and returns a matching assignment',async t=>{
+  const {get,act,tally,downloads}=boot(t);
+  await act('workshops');
+  get('policyFile').files=[importedNetwork('mill')];
+  await act('policyFile','change');
+  tally(12);
+  assert(!get('comparePolicy').hidden);
+  assert.match(get('comparePolicy').textContent,/12 → 9 of 12 panels · 15 cuts.*3 panels.*locked/);
+  assert(get('rotate').disabled);
+  assert(get('editw').disabled);
+  get('rotate').checked=true;
+  await act('editForm','submit');
+  tally(9);
+  assert(get('millLock').disabled && get('wideCut').disabled);
+  assert.match(get('source').textContent,/Workshop file/);
+  await act('reviewmill');
+  assert.match(get('offerSource').textContent,/Workshop file.*Revision 2/);
+  get('offerCard').close();
+  await act('download');
+  await act('json');
+  const handoff=JSON.parse(await downloads[0].body.text());
+  assert.deepEqual(handoff.importedRoles,['mill']);
+  assert.equal(handoff.source,'workshop-files');
+  assert.equal(handoff.result.allocations[0].stock.rotate,false);
+  assert.equal(handoff.result.allocations[0].count,3);
+  assert(!JSON.stringify(handoff).includes('External instructions'));
+  get('handoff').close();
+  await act('workshops');
+  assert(get('applyRevision').disabled);
+  get('policyFile').files=[importedNetwork('mill')];
+  await act('policyFile','change');
+  assert.match(get('editError').textContent,/newer stock revision/);
+  assert(get('applyRevision').disabled);
+  assert(get('comparePolicy').hidden);
+  get('policyFile').files=[importedNetwork('mill',3)];
+  await act('policyFile','change');
+  assert(!get('applyRevision').disabled);
+  await act('editForm','submit');
+  tally(9);
+  assert.match(get('networkNote').textContent,/file revision 3/);
+  await act('reset');
+  assert(!get('wideCut').disabled && !get('millLock').disabled);
+  tally(12);
+});
+test('a second workshop can send its own rules and one approval never revises the other role',async t=>{
+  const {get,act,tally}=boot(t);
+  for(const shop of ['studio','mill']){
+    await act('workshops');
+    get('shop').value=shop;
+    await act('shop','change');
+    get('policyFile').files=[importedNetwork(shop,4)];
+    await act('policyFile','change');
+    tally(shop==='studio'?12:9);
+    await act('editForm','submit');
+    tally(shop==='studio'?9:6);
+  }
+  assert.match(get('sourceState').textContent,/2 workshop files/);
+  await act('activity');
+  assert.match(get('auditInfo').textContent,/East Studio and North Mill/);
+  get('audit').close();
+  await act('connect');
+  await act('allow');
+  assert.doesNotMatch(get('sourceState').textContent,/workshop file/);
+  tally(12);
+});
+test('pending workshop imports cannot race approval, switching roles or invalid files',async t=>{
+  const {get,act,tally}=boot(t);
+  await act('workshops');
+  let finish;
+  get('policyFile').files=[{size:50,text(){return new Promise(r=>{finish=r})}}];
+  const first=act('policyFile','change');
+  assert(get('applyRevision').disabled && get('definition').disabled);
+  await act('editForm','submit');
+  assert.match(get('editError').textContent,/Wait for the workshop/);
+  get('shop').value='studio';
+  await act('shop','change');
+  finish(await importedNetwork('mill').text());await first;
+  assert(get('comparePolicy').hidden);
+  assert.equal(get('editw').value,'940');
+  for(const f of [importedNetwork('mill'),new Blob(['broken JSON']),new Blob(['x'.repeat(131073)])]){
+    get('policyFile').files=[f];
+    await act('policyFile','change');
+    assert(get('editError').textContent);
+    assert(get('comparePolicy').hidden);
+    assert.equal(get('editw').value,'940');
+    tally(12);
+  }
+});
+

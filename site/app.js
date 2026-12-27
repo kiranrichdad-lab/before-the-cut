@@ -371,8 +371,10 @@
  function closeProvider(){
    $('provider').open=false;syncProvider();
  }
+ let draftRouter=CutModel.routers[0];
  click('settings',()=>{
-   $('router').value=config?.url||CutModel.routers[0];$('model').value=config?.model||'gpt-4.1-mini';
+   draftRouter=config?.url||CutModel.routers[0];
+   $('router').value=draftRouter;$('model').value=config?.model||'gpt-4.1-mini';
    set('configError','');$('key').value='';$('provider').open=true;
    syncProvider();$('key').focus();
  });
@@ -380,7 +382,14 @@
  on('provider','keydown',e=>{
    if(e.key==='Escape'){e.preventDefault();closeProvider();$('settings').focus()}
  });
- on('router','change',()=>{$('model').value=$('router').value===CutModel.routers[0]?'gpt-4.1-mini':$('router').value===CutModel.routers[1]?'openai/gpt-4.1-mini':'alibaba/qwen3.8-flash';$('key').value=''});
+ on('router','change',()=>{
+   // Form fillers can dispatch a change when the chosen endpoint is unchanged.
+   const next=$('router').value;
+   if(next===draftRouter)return;
+   $('key').value='';
+   draftRouter=next;
+   $('model').value=next===CutModel.routers[0]?'gpt-4.1-mini':next===CutModel.routers[1]?'openai/gpt-4.1-mini':'alibaba/qwen3.8-flash';
+ });
  on('setProvider','submit',e=>{
    e.preventDefault();
    try{

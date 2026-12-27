@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "networks": {
+    "school": {
+      "mill": "__BASE__/peers/mill/mill",
+      "studio": "__BASE__/peers/studio/studio"
+    }
+  }
+}

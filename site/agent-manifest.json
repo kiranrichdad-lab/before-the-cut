@@ -1,0 +1,50 @@
+{
+  "brand": "Before the Cut",
+  "networks": [
+    {
+      "name": "school",
+      "front_man": "coordinator",
+      "hocon": "./school.network.json",
+      "description": "Find classroom panels in two simulated workshops by rearranging existing jobs before the first cut.",
+      "sample_queries": [
+        "Can both workshops fill my request without an extra sheet?",
+        "What changes if I reduce each panel by 5 mm?",
+        "How many parts survive the checks?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.openai.com/v1",
+    "mock": false,
+    "publisher_funded": false,
+    "byok_router": "https://api.openai.com/v1"
+  },
+  "allowed_peers": [
+    "__ORIGIN__"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": []
+  },
+  "actions": {
+    "version": 1,
+    "agentTools": [
+      "read_request",
+      "find_panels",
+      "read_plan",
+      "try_size"
+    ],
+    "effects": {
+      "read_request": "read",
+      "find_panels": "read",
+      "read_plan": "read",
+      "try_size": "read"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "direct_byok": true,
+    "browser_mock": false,
+    "public_mcp_facade": false
+  }
+}

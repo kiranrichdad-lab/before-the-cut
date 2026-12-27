@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<!--POLICY-->
+<title>Before the Cut · School art panels</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%230e4036'/%3E%3Cpath fill='%23d2f389' d='M6 9h18v22H6zM27 9h7v9h-7zM27 21h7v10h-7z'/%3E%3C/svg%3E">
+<!--STYLES-->
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+ <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+ <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1.8 8M3 4v6h6"/></symbol>
+ <symbol id="i-tune" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
+ <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+ <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-5M8 13l7 5"/></symbol>
+ <symbol id="i-tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+ <symbol id="i-trace" viewBox="0 0 24 24"><path d="M3 13h4l3-8 4 14 3-8h4"/></symbol>
+ <symbol id="i-cube" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5v8l-10 5-10-5ZM2 8l10 5 10-5m-10 5v8"/></symbol>
+ <symbol id="i-saw" viewBox="0 0 24 24"><path d="M3 7h18v10H3zM8 7v5m4-5v3m4-3v5"/></symbol>
+ <symbol id="i-ask" viewBox="0 0 24 24"><path d="M4 4h16v13H9l-5 4zM8 9h8m-8 4h4"/></symbol>
+</svg>
+<a class="skip" href="#planner">Skip to planner</a>
+<header><div class="wrap nav">
+ <div class="logo"><svg width="39" height="38" viewBox="0 0 39 38" aria-hidden="true"><g transform="translate(1 0)"><path d="M1 10 19 1 36 10 18 19Z" fill="#ccf58a"/><path d="m1 16 17 9 18-9v5l-18 9L1 21z" fill="#61c9a1"/><path d="m1 24 17 9 18-9v4l-18 9L1 28z" fill="#f9efd8"/><path d="M12 4 29 13" stroke="#103d34" stroke-width="2.3"/></g></svg>Before the Cut</div>
+ <nav aria-label="Tools"><button id="workshops"><svg><use href="#i-tune"/></svg>Workshops</button><button id="trace"><svg><use href="#i-trace"/></svg>Activity</button><button id="settings" aria-controls="provider"><i class="dot"></i><span id="mode">Model settings</span></button></nav>
+</div></header>
+<noscript>This planner needs JavaScript to validate and draw the cuts. Open the HTML file in a browser with JavaScript enabled.</noscript>
+<main class="wrap" id="planner">
+ <div class="mast">
+  <div><div class="eyebrow" id="source">Sample workshops</div><h1>School art panels</h1><p>Can two workshops fit a class set on the sheets they’re already cutting?</p></div>
+  <div class="actions"><button id="reset" class="quiet" title="Reset sample, clear chat and forget the model key"><svg><use href="#i-reset"/></svg>Reset</button><button id="download" class="secondary" disabled><svg><use href="#i-export"/></svg>Save plan</button></div>
+ </div>
+ <div id="status" role="status" hidden></div>
+ <div class="workspace">
+  <aside class="card">
+   <form id="brief">
+    <h2><svg><use href="#i-saw"/></svg>Panel request</h2>
+    <label for="quantity">Quantity</label>
+    <div class="step"><button id="less" type="button" aria-label="One fewer panel">−</button><input type="number" id="quantity" min="1" max="60" value="12" required><button id="more" type="button" aria-label="One more panel">+</button></div>
+    <div class="pair"><label>Width<span class="unit"><input id="width" type="number" min="50" max="1200" value="150" required>mm</span></label><label>Height<span class="unit"><input id="height" type="number" min="50" max="1200" value="200" required>mm</span></label></div>
+    <label>Material<select id="thickness"><option value="6">Birch ply · 6 mm</option><option value="9">Birch ply · 9 mm</option><option value="12">Birch ply · 12 mm</option></select></label>
+    <button id="calculate" class="primary" type="submit">Find panels<svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
+    <small id="dirty" hidden>Run again to apply these changes.</small>
+   </form>
+   <section class="constraints"><div class="eyebrow">Try a constraint</div>
+    <label class="switch">Lock grain at North Mill<input type="checkbox" id="millLock"></label>
+    <label class="switch">Use a 4 mm blade<input type="checkbox" id="wideCut"></label>
+    <small id="constraintNote">Changes only affect this simulation.</small>
+   </section>
+  </aside>
+  <section class="card stage" aria-label="Cut layout">
+   <div class="resultTop">
+    <div class="readout" aria-live="polite" aria-atomic="true"><div class="big"><strong id="total">0</strong><span id="need">/ 12</span></div><div><b id="resultLabel">Checking the layout</b><small id="gain"></small></div></div>
+    <div class="seg" role="group" aria-label="Compare layouts"><button id="before" aria-pressed="false">Original</button><button id="after" aria-pressed="true">Proposed</button></div>
+   </div>
+   <div class="canvas">
+    <div id="boards"></div>
+    <div class="keys"><span><i></i>Existing pieces</span><span><i></i>School panels</span><span><i></i>Remainder</span>
+     <button class="quiet" id="flat" aria-pressed="false"><svg><use href="#i-cube"/></svg><span id="flatLabel">Top view</span></button></div>
+   </div>
+   <div class="insights"><div><b id="protected"></b><small id="effort"></small></div><button class="secondary" id="replay">Replay cuts<svg><use href="#i-arrow"/></svg></button></div>
+   <details id="decision"><summary>Why this allocation?</summary><div id="reasons"></div></details>
+   <div id="counter" hidden><div><b>Size proposal</b><span id="counterText"></span></div><button class="primary" id="applyAlt"></button></div>
+  </section>
+  <div class="card network"><div><h2><svg><use href="#i-graph"/></svg>Workshop networks</h2><p id="networkNote">Using built-in samples.</p></div><button id="connect" class="secondary" aria-controls="consent">Connect workshops</button></div>
+  <section class="card chat"><div class="chathead"><h2><svg><use href="#i-ask"/></svg>Ask the coordinator</h2><button class="quiet" id="activity">View agent activity<svg><use href="#i-arrow"/></svg></button></div>
+   <div id="conversation" role="log" aria-label="Answers"></div>
+   <form id="question"><input id="ask" data-agent-check="input" type="text" autocomplete="off" aria-label="Ask about this cut plan" maxlength="600" placeholder="What if we need 15 panels?" required><button class="primary" id="send" aria-label="Send" data-agent-check="send"><svg><use href="#i-arrow"/></svg></button></form>
+   <div class="prompts"><button>Why does this fit?</button><button>What if we use a 4 mm blade?</button><button>Try 180 × 210 mm</button></div>
+   <small id="chatNote">Local rules · Ask about counts, size, blade width or grain. No model connected.</small>
+  </section>
+ </div>
+ <footer><span>Simulated stock · Plans require workshop review. No reservations.</span><button id="about" class="quiet">How it works</button></footer>
+</main>
+<dialog id="handoff" aria-labelledby="saveHeading">
+ <button class="close" aria-label="Close">×</button><div class="eyebrow">For workshop review</div><h2 id="saveHeading">Save the proposed plan</h2><div id="saveDetails"></div>
+ <p>Includes original and proposed layouts, dimensions, workshop limits and cut evidence. Excludes chat, credentials and network addresses.</p>
+ <p>Estimates only. A workshop must review the material, grain, tolerances and tooling before use.</p>
+ <p id="localCheck"></p><p id="saveError" class="error" role="alert"></p>
+ <div class="actions"><button id="print" class="secondary">Print plan</button><button class="primary" id="json">Download JSON</button></div>
+</dialog>
+<dialog id="provider" aria-labelledby="providerHeading">
+ <button class="close" aria-label="Close">×</button><div class="eyebrow">Optional · Visitor key</div><h2 id="providerHeading">Model settings</h2>
+ <p>Local planning works for free. A connected model can call read-only tools. Your provider may charge for each call. Only use a key you control.</p>
+ <form id="setProvider" autocomplete="off">
+ <label>Model router<select id="router"></select></label>
+ <label>Model ID<input id="model" type="text" value="gpt-4.1-mini" required maxlength="160"></label>
+ <label>API key<input type="password" data-agent-check="key" autocomplete="off" id="key" maxlength="2048" placeholder="Held in memory for this tab" required></label>
+ <small>Sending a question shares its text, network instructions and relevant plan data with the chosen router. Up to 8 model calls per question. Keep personal data out. Your key goes only to this router.</small>
+ <p id="configError" class="error" role="alert"></p>
+ <div class="actions"><button type="button" id="clear" class="secondary">Use local rules</button><button type="submit" data-agent-check="key-save" class="primary">Save for tab</button></div>
+ </form>
+</dialog>
+<dialog id="consent" aria-labelledby="peerHeading">
+ <button class="close" aria-label="Close">×</button><div class="eyebrow">Read public definitions</div><h2 id="peerHeading">Connect workshops</h2><p id="connectionInfo"></p><div id="peerList"></div><p id="payload"></p><small>Select only workshops you trust. This replaces your local sample. Declining excludes both workshops. Reset restores the offline sample.</small><div class="actions"><button id="deny" class="secondary">Decline both</button><button id="allow" class="primary">Load selected</button></div>
+</dialog>
+<dialog id="audit" aria-labelledby="auditHeading"><button class="close" aria-label="Close">×</button><div class="eyebrow">Latest calculation</div><h2 id="auditHeading">Agent activity</h2><p id="auditInfo"></p><div id="auditData"></div><ol id="events"></ol></dialog>
+<dialog id="editor" aria-labelledby="editorHeading"><button class="close" aria-label="Close">×</button><div class="eyebrow">Workshop sandbox</div><h2 id="editorHeading">Change a workshop</h2>
+ <p>Edit one local policy. Each sheet has two identical existing pieces. A revision invalidates earlier offers.</p>
+ <form id="editForm">
+  <label>Workshop<select id="shop"><option value="mill">North Mill</option><option value="studio">East Studio</option></select></label>
+  <details class="import"><summary>Review a workshop file</summary>
+  <small>Choose a newer network JSON for this workshop. Only stock and policy fields are copied locally. Check the source yourself before applying.</small>
+  <input id="policyFile" type="file" accept=".json,application/json" aria-label="Workshop JSON file"></details>
+  <small id="policyNote" role="status"></small><div id="shopFields"></div><label class="switch">Allow both pieces to rotate<input id="rotate" type="checkbox"></label>
+  <small>Use whole millimetres. Both pieces must fit side by side with room for the blade. Applying a revision clears both test switches.</small>
+  <p id="editError" class="error" role="alert"></p>
+  <div class="actions"><button type="button" class="secondary" id="definition">Export network</button><button type="submit" class="primary">Apply revision</button></div>
+ </form>
+</dialog>
+<dialog id="player" aria-labelledby="replayTitle"><button class="close" aria-label="Close">×</button><div class="eyebrow" id="replayType"></div><h2 id="replayTitle">Replay cuts</h2>
+ <div class="seg"><button id="stepMill">North Mill</button><button id="stepStudio">East Studio</button></div>
+ <div id="frame"></div><label for="scrub" id="cutText"></label><input type="range" id="scrub" min="0" value="0">
+ <div class="actions"><button id="previous" class="secondary">Previous</button><button id="play" class="primary">Play</button><button id="next" class="secondary">Next</button></div>
+ <small>Each red line separates one remaining rectangle. This is a geometric check, not a machine program.</small>
+</dialog>
+<dialog id="guide" aria-labelledby="guideHeading"><button class="close" aria-label="Close">×</button><div class="eyebrow">Before the Cut</div><h2 id="guideHeading">How it works</h2>
+ <p>Two simulated workshops already have work booked. A school needs extra panels. Compare the original jobs with a proposal that can turn both pieces on a sheet together if the shop allows it.</p>
+ <p>Each drawing scales its sheet separately. The arrows track the orientation of the existing pieces. Top view removes perspective.</p>
+ <p>Each workshop publishes its own stock, cut limit and flexibility. The browser tries two layouts per sheet and grids in the spare strips. It checks whole cuts, blade width and exact dimensions, then combines offers. Equal results favour fewer rearrangements, cuts and pickups. Other layouts may fit more.</p>
+ <p>Try a 4 mm blade. A smaller panel needs your approval. A school panel can turn in either direction. Grain locks apply to existing pieces only.</p>
+ <p>To exchange a policy, open Workshops, edit the settings and export the network. Another user can select the matching workshop and review the file before applying it. Check the source of any file you import.</p>
+ <p>Local rules use the sample definitions or approved public copies. Connecting reads data, never peer code. Model settings optionally enable a tool-calling model. Review model answers against the verified layout.</p>
+</dialog>
+<div id="printable"></div>
+<!--DATA-->
+<!--SCRIPTS-->
+</body></html>

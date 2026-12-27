@@ -362,11 +362,24 @@
    set('mode',config?'Model configured':'Model settings');
    set('chatNote',config?'Questions go to '+new URL(config.url).hostname+'. Provider charges may apply. Check answers against the drawing.':'Local rules · Ask about counts, size, blade width or grain. No model connected.');
  }
+ function syncProvider(){
+   const open=!!$('provider').open;
+   $('settings').setAttribute('aria-expanded',String(open));
+   if(!open)$('key').value='';
+   hide('clear',!config);
+ }
+ function closeProvider(){
+   $('provider').open=false;syncProvider();
+ }
  click('settings',()=>{
    $('router').value=config?.url||CutModel.routers[0];$('model').value=config?.model||'gpt-4.1-mini';
-   set('configError','');$('key').value='';$('provider').showModal();
+   set('configError','');$('key').value='';$('provider').open=true;
+   syncProvider();$('key').focus();
  });
- on('provider','close',()=>{$('key').value=''});
+ on('provider','toggle',syncProvider);
+ on('provider','keydown',e=>{
+   if(e.key==='Escape'){e.preventDefault();closeProvider();$('settings').focus()}
+ });
  on('router','change',()=>{$('model').value=$('router').value===CutModel.routers[0]?'gpt-4.1-mini':$('router').value===CutModel.routers[1]?'openai/gpt-4.1-mini':'alibaba/qwen3.8-flash';$('key').value=''});
  on('setProvider','submit',e=>{
    e.preventDefault();
@@ -374,11 +387,11 @@
      if(rootError)throw Error('Reload the page to validate the published school network first.');
      const draft={url:$('router').value,model:$('model').value.trim(),key:$('key').value.trim()};
      CutModel.validateConfig(draft);
-     cancel();config=draft;$('key').value='';$('provider').close();modelStatus();
+     cancel();config=draft;closeProvider();modelStatus();$('ask').focus();
    }catch(e){set('configError',e.message)}
  });
- function disconnect(){cancel();config=null;$('key').value='';modelStatus()}
- click('clear',()=>{disconnect();$('provider').close()});
+ function disconnect(){cancel();config=null;closeProvider();modelStatus()}
+ click('clear',()=>{disconnect();$('ask').focus()});
  window.addEventListener('pagehide',()=>{disconnect();pause()});
  function notice(author,what){
    const box=$('conversation'),line=elem('p','',box);elem('b',author,line);const txt=elem('span',what,line);

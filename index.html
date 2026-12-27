@@ -25,7 +25,7 @@
 <a class="skip" href="#planner">Skip to planner</a>
 <header><div class="wrap nav">
  <div class="logo"><svg width="39" height="38" viewBox="0 0 39 38" aria-hidden="true"><g transform="translate(1 0)"><path d="M1 10 19 1 36 10 18 19Z" fill="#ccf58a"/><path d="m1 16 17 9 18-9v5l-18 9L1 21z" fill="#61c9a1"/><path d="m1 24 17 9 18-9v4l-18 9L1 28z" fill="#f9efd8"/><path d="M12 4 29 13" stroke="#103d34" stroke-width="2.3"/></g></svg>Before the Cut</div>
- <nav aria-label="Tools"><button id="workshops"><svg><use href="#i-tune"/></svg>Workshops</button><button id="trace"><svg><use href="#i-trace"/></svg>Activity</button><button id="settings" aria-controls="provider"><i class="dot"></i><span id="mode">Model settings</span></button></nav>
+ <nav aria-label="Tools"><button id="workshops"><svg><use href="#i-tune"/></svg>Workshops</button><button id="trace"><svg><use href="#i-trace"/></svg>Activity</button><button id="settings" aria-controls="provider" aria-expanded="false"><i class="dot"></i><span id="mode">Model settings</span></button></nav>
 </div></header>
 <noscript>This planner needs JavaScript to validate and draw the cuts. Open the HTML file in a browser with JavaScript enabled.</noscript>
 <main class="wrap" id="planner">
@@ -71,6 +71,18 @@
    <form id="question"><input id="ask" data-agent-check="input" type="text" autocomplete="off" aria-label="Ask about this cut plan" maxlength="600" placeholder="What if we need 15 panels?" required><button class="primary" id="send" aria-label="Send" data-agent-check="send"><svg><use href="#i-arrow"/></svg></button></form>
    <div class="prompts"><button>Why does this fit?</button><button>What if we use a 4 mm blade?</button><button>Try 180 × 210 mm</button></div>
    <small id="chatNote">Local rules · Ask about counts, size, blade width or grain. No model connected.</small>
+   <details id="provider"><summary>Optional model settings</summary>
+ <p>Local planning works for free. A connected model can call read-only tools. Your provider may charge for each call. Only use a key you control.</p>
+ <form id="setProvider" autocomplete="off">
+ <label>Model router<select id="router"></select></label>
+ <label>Model ID<input id="model" type="text" value="gpt-4.1-mini" required maxlength="160"></label>
+ <label>API key<input type="password" data-agent-check="key" autocomplete="off" id="key" maxlength="2048" placeholder="Held in memory for this tab" required></label>
+ <small>Sending a question shares its text, network instructions and relevant plan data with the chosen router. Up to 8 model calls per question. Keep personal data out. Your key goes only to this router.</small>
+ <p id="configError" class="error" role="alert"></p>
+ <div class="actions"><button type="button" id="clear" hidden class="secondary">Use local rules</button><button type="submit" data-agent-check="key-save" class="primary">Save for tab</button></div>
+ </form>
+</details>
+
   </section>
  </div>
  <footer><span>Simulated stock · Plans require workshop review. No reservations.</span><button id="about" class="quiet">How it works</button></footer>
@@ -81,18 +93,6 @@
  <p>Estimates only. A workshop must review the material, grain, tolerances and tooling before use.</p>
  <p id="localCheck"></p><p id="saveError" class="error" role="alert"></p>
  <div class="actions"><button id="print" class="secondary">Print plan</button><button class="primary" id="json">Download JSON</button></div>
-</dialog>
-<dialog id="provider" aria-labelledby="providerHeading">
- <button class="close" aria-label="Close">×</button><div class="eyebrow">Optional · Visitor key</div><h2 id="providerHeading">Model settings</h2>
- <p>Local planning works for free. A connected model can call read-only tools. Your provider may charge for each call. Only use a key you control.</p>
- <form id="setProvider" autocomplete="off">
- <label>Model router<select id="router"></select></label>
- <label>Model ID<input id="model" type="text" value="gpt-4.1-mini" required maxlength="160"></label>
- <label>API key<input type="password" data-agent-check="key" autocomplete="off" id="key" maxlength="2048" placeholder="Held in memory for this tab" required></label>
- <small>Sending a question shares its text, network instructions and relevant plan data with the chosen router. Up to 8 model calls per question. Keep personal data out. Your key goes only to this router.</small>
- <p id="configError" class="error" role="alert"></p>
- <div class="actions"><button type="button" id="clear" class="secondary">Use local rules</button><button type="submit" data-agent-check="key-save" class="primary">Save for tab</button></div>
- </form>
 </dialog>
 <dialog id="consent" aria-labelledby="peerHeading">
  <button class="close" aria-label="Close">×</button><div class="eyebrow">Read public definitions</div><h2 id="peerHeading">Connect workshops</h2><p id="connectionInfo"></p><div id="peerList"></div><p id="payload"></p><small>Select only workshops you trust. This replaces your local sample. Declining excludes both workshops. Reset restores the offline sample.</small><div class="actions"><button id="deny" class="secondary">Decline both</button><button id="allow" class="primary">Load selected</button></div>

@@ -30,12 +30,12 @@
 <noscript>This planner needs JavaScript to validate and draw the cuts. Open the HTML file in a browser with JavaScript enabled.</noscript>
 <main class="wrap" id="planner">
  <div class="mast">
-  <div><div class="eyebrow" id="source">Sample workshops</div><h1>School art panels</h1><p>Can two workshops fit a class set on the sheets they’re already cutting?</p></div>
-  <div class="actions"><button id="reset" class="quiet" title="Reset sample, clear chat and forget the model key"><svg><use href="#i-reset"/></svg>Reset</button><button id="download" class="secondary" disabled><svg><use href="#i-export"/></svg>Save plan</button></div>
+  <div><div class="eyebrow" id="source">Sample workshops</div><h1>School art panels</h1><p>Can two workshops supply a class from sheets they already plan to cut?</p></div>
+  <div class="actions"><button type="button" id="editBrief" class="secondary" aria-controls="brief">Edit request</button><button id="reset" class="quiet" title="Reset sample, clear chat and forget the model key"><svg><use href="#i-reset"/></svg>Reset</button><button id="download" class="secondary" disabled><svg><use href="#i-export"/></svg>Save plan</button></div>
  </div>
  <div id="status" role="status" hidden></div>
- <div class="workspace">
-  <aside class="card">
+ <div class="workspace" id="workspace">
+  <aside class="card" id="requestCard">
    <form id="brief">
     <h2><svg><use href="#i-saw"/></svg>Panel request</h2>
     <label for="quantity">Quantity</label>
@@ -51,11 +51,13 @@
     <small id="constraintNote">Changes only affect this simulation.</small>
    </section>
   </aside>
-  <section class="card stage" aria-label="Cut layout">
+  <section class="card stage" id="stage" tabindex="-1" aria-label="Cut layout">
+   <div class="sourceBar"><button class="quiet" id="sourceButton" aria-controls="consent"><svg><use href="#i-graph"/></svg><span id="sourceState">Select workshops</span></button><button class="quiet" id="checks" aria-controls="audit"><svg><use href="#i-tick"/></svg><span id="checksState">View checks</span></button></div>
    <div class="resultTop">
     <div class="readout" aria-live="polite" aria-atomic="true"><div class="big"><strong id="total">0</strong><span id="need">/ 12</span></div><div><b id="resultLabel">Checking the layout</b><small id="gain"></small></div></div>
-    <div class="seg" role="group" aria-label="Compare layouts"><button id="before" aria-pressed="false">Original</button><button id="after" aria-pressed="true">Proposed</button></div>
+    <div class="seg" role="group" aria-label="Compare layouts"><button id="before" aria-pressed="false">Original <span id="beforeCount"></span></button><button id="after" aria-pressed="true">Proposed <span id="afterCount"></span></button></div>
    </div>
+   <div id="counter" hidden><div><b>A smaller size fits more panels</b><span id="counterText"></span></div><button class="primary" id="applyAlt"></button></div>
    <div class="canvas">
     <div id="boards"></div>
     <div class="keys"><span><i></i>Existing pieces</span><span><i></i>School panels</span><span><i></i>Remainder</span>
@@ -63,21 +65,21 @@
    </div>
    <div class="insights"><div><b id="protected"></b><small id="effort"></small></div><button class="secondary" id="replay">Replay cuts<svg><use href="#i-arrow"/></svg></button></div>
    <details id="decision"><summary>Why this allocation?</summary><div id="reasons"></div></details>
-   <div id="counter" hidden><div><b>Size proposal</b><span id="counterText"></span></div><button class="primary" id="applyAlt"></button></div>
   </section>
-  <div class="card network"><div><h2><svg><use href="#i-graph"/></svg>Workshop networks</h2><p id="networkNote">Using built-in samples.</p></div><button id="connect" class="secondary" aria-controls="consent">Connect workshops</button></div>
-  <section class="card chat"><div class="chathead"><h2><svg><use href="#i-ask"/></svg>Ask the coordinator</h2><button class="quiet" id="activity">View agent activity<svg><use href="#i-arrow"/></svg></button></div>
+  <div class="card network" id="networkCard"><div><h2><svg><use href="#i-graph"/></svg>Workshop networks</h2><p id="networkNote">Using built-in samples.</p></div><button id="connect" class="secondary" aria-controls="consent">Connect workshops</button></div>
+  <section class="card chat" id="agentChat"><div class="chathead"><h2><svg><use href="#i-ask"/></svg>Ask the coordinator</h2><button class="quiet" id="activity">View agent activity<svg><use href="#i-arrow"/></svg></button></div>
    <div id="conversation" role="log" aria-label="Answers"></div>
+   <div id="proofCard" hidden role="status"><b id="proofTitle"></b><span id="proofValue"></span><button id="inspectProof" class="quiet">Inspect steps</button></div>
    <form id="question"><input id="ask" data-agent-check="input" type="text" autocomplete="off" aria-label="Ask about this cut plan" maxlength="600" placeholder="What if we need 15 panels?" required><button class="primary" id="send" aria-label="Send" data-agent-check="send"><svg><use href="#i-arrow"/></svg></button></form>
-   <div class="prompts"><button>Why does this fit?</button><button>What if we use a 4 mm blade?</button><button>Try 180 × 210 mm</button></div>
+   <div class="prompts"><button>Why does this fit?</button><button>What if we use a 4 mm blade?</button><button>East Studio alone?</button></div>
    <small id="chatNote">Local rules · Ask about counts, size, blade width or grain. No model connected.</small>
    <details id="provider"><summary>Optional model settings</summary>
- <p>Local planning works for free. A connected model can call read-only tools. Your provider may charge for each call. Only use a key you control.</p>
+ <p id="providerLead">Local planning works for free. A connected model can call read-only tools. Your provider may charge for each call. Only use a key you control.</p>
  <form id="setProvider" autocomplete="off">
  <label>Model router<select id="router"></select></label>
- <label>Model ID<input id="model" type="text" value="gpt-4.1-mini" required maxlength="160"></label>
- <label>API key<input type="password" data-agent-check="key" autocomplete="off" id="key" maxlength="2048" placeholder="Held in memory for this tab" required></label>
- <small>Sending a question shares its text, network instructions and relevant plan data with the chosen router. Up to 8 model calls per question. Keep personal data out. Your key goes only to this router.</small>
+ <label>Model ID<input id="model" type="text" value="gpt-5.4-mini" required maxlength="160"></label>
+ <label id="keyLabel">API key<input type="password" data-agent-check="key" autocomplete="off" id="key" maxlength="2048" placeholder="Held in memory for this tab" required></label>
+ <small id="providerInfo">Sending a question shares its text, network instructions and relevant plan data with the chosen router. Up to 8 model calls per question. Keep personal data out. Your key goes only to this router.</small>
  <p id="configError" class="error" role="alert"></p>
  <div class="actions"><button type="button" id="clear" hidden class="secondary">Use local rules</button><button type="submit" data-agent-check="key-save" class="primary">Save for tab</button></div>
  </form>
@@ -87,6 +89,17 @@
  </div>
  <footer><span>Simulated stock · Plans require workshop review. No reservations.</span><button id="about" class="quiet">How it works</button></footer>
 </main>
+<dialog id="offerCard" aria-labelledby="offerTitle">
+ <button class="close" aria-label="Close">×</button>
+ <div class="eyebrow" id="offerSource"></div>
+ <h2 id="offerTitle">Workshop offer</h2>
+ <p id="offerBrief"></p>
+ <div id="offerBars"></div>
+ <p id="offerRule"></p>
+ <div class="offerFoot"><b id="offerAssigned"></b><small id="offerReview"></small></div>
+ <div class="actions"><button class="secondary" id="inspectOffer">See all checks</button><button id="consult" class="primary"></button></div>
+ <small id="consultNote"></small>
+</dialog>
 <dialog id="handoff" aria-labelledby="saveHeading">
  <button class="close" aria-label="Close">×</button><div class="eyebrow">For workshop review</div><h2 id="saveHeading">Save the proposed plan</h2><div id="saveDetails"></div>
  <p>Includes original and proposed layouts, dimensions, workshop limits and cut evidence. Excludes chat, credentials and network addresses.</p>
@@ -123,7 +136,7 @@
  <p>Each workshop publishes its own stock, cut limit and flexibility. The browser tries two layouts per sheet and grids in the spare strips. It checks whole cuts, blade width and exact dimensions, then combines offers. Equal results favour fewer rearrangements, cuts and pickups. Other layouts may fit more.</p>
  <p>Try a 4 mm blade. A smaller panel needs your approval. A school panel can turn in either direction. Grain locks apply to existing pieces only.</p>
  <p>To exchange a policy, open Workshops, edit the settings and export the network. Another user can select the matching workshop and review the file before applying it. Check the source of any file you import.</p>
- <p>Local rules use the sample definitions or approved public copies. Connecting reads data, never peer code. Model settings optionally enable a tool-calling model. Review model answers against the verified layout.</p>
+ <p>Local rules use the sample definitions or approved public copies. Connecting reads data, never peer code. Use “Review offer” to inspect a single workshop and compare its original and revised capacities. With a model configured, you can request a separate explanation from that workshop. A checked offer and the model’s explanation are displayed separately. Review model answers against the verified layout.</p>
 </dialog>
 <div id="printable"></div>
 <!--DATA-->

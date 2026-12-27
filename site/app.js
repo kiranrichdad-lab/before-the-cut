@@ -8,6 +8,7 @@
  const web=!portable&&['http:','https:'].includes(location.protocol);
  let school=sample.school,original={},sites={},doc,base=false,flat=false,custom=false,kind='sample',reason={},sources=[],calls=[];
  let run=null,config=null,expired=0,rootError=false,revision=0,loading=false;
+ const imported=new Set();
  const defaults={w:150,h:200,qty:12,material:'Birch ply',thickness:6};
  const request=()=>({w:$('width').valueAsNumber,h:$('height').valueAsNumber,qty:$('quantity').valueAsNumber,material:'Birch ply',thickness:+$('thickness').value});
  const size=q=>q.w+' × '+q.h+' mm',plural=(n,label)=>n+' '+label+(n===1?'':'s');
@@ -31,8 +32,8 @@
    if(changed||loading)cancel();
    $('ask').disabled=changed||loading;
    $('send').disabled=changed||loading;
-   $('millLock').disabled=changed||loading||!original.mill||!original.mill.network.metadata.stock.rotate||kind==='web';
-   $('wideCut').disabled=changed||loading||!Object.keys(original).length||kind==='web';
+   $('millLock').disabled=changed||loading||imported.has('mill')||!original.mill||!original.mill.network.metadata.stock.rotate||kind==='web';
+   $('wideCut').disabled=changed||loading||imported.size>0||!Object.keys(original).length||kind==='web';
    $('workshops').disabled=loading||changed||kind==='web'||Object.keys(original).length!==2;
    $('calculate').disabled=loading;
    for(const el of document.querySelectorAll('.prompts button'))el.disabled=changed||loading;
@@ -102,6 +103,7 @@
    set('beforeCount',r.baseline);set('afterCount',r.total);
    set('sourceState',kind==='sample'?(web?'Connect workshops':'Choose workshops'):
        Object.keys(sites).length+' of 2 '+(kind==='web'?'published':'selected')+' · Change');
+   if(imported.size)set('sourceState',plural(imported.size,'workshop file')+' · Change');
    const checked=doc.offers.reduce((sum,x)=>sum+x.plans.length,0);
    set('checksState',checked?plural(checked,'layout')+' checked':'See exclusions');
    $('total').closest('.readout').classList.toggle('short',n<q.qty);
@@ -124,11 +126,11 @@
    if(rootError)msg='Published school network could not be validated. Only the embedded local sample is available. '+msg;
    warning(msg);
    const local=kind==='sample';
-   set('source',(local?(custom?'Custom sample':'Sample workshops'):kind==='web'?'Published networks':'Embedded networks')+' · Simulated stock');
-   set('networkNote',local?(web?'Embedded definitions. Load public copies to compare current offers.':'Offline sample. Choose which embedded networks to include.'):
+   set('source',(local?(imported.size?'Workshop file'+(imported.size>1?'s':''):custom?'Custom sample':'Sample workshops'):kind==='web'?'Published networks':'Embedded networks')+' · Simulated stock');
+   set('networkNote',imported.size?Array.from(imported,id=>label(id)+' · file revision '+original[id].network.metadata.stock.version).join(' / ')+'. Connecting replaces local files.':local?(web?'Embedded definitions. Load public copies to compare current offers.':'Offline sample. Choose which embedded networks to include.'):
      Object.keys(sites).length+' of 2 workshops selected and available. '+(kind==='web'?'Reload to get fresh offers.':'No network requests.'));
    set('connect',local?(web?'Connect workshops':'Choose workshops'):(web?'Reload workshops':'Choose workshops'));
-   set('constraintNote',kind==='web'?'Reset to edit the sample. Published policies are read-only.':'Changes only affect this simulation.');
+   set('constraintNote',imported.size?'Imported limits are fixed. Reset to restore samples.':kind==='web'?'Reset to edit the sample. Published policies are read-only.':'Changes only affect this simulation.');
    dirty();
  }
  function installPlan(next,result){
@@ -145,7 +147,7 @@
  }
  function reset(){
    disconnect();revision++;loading=false;
-   fill(defaults);custom=false;kind='sample';reason={};sources=[];base=false;flat=false;expired=0;
+   fill(defaults);imported.clear();custom=false;kind='sample';reason={};sources=[];base=false;flat=false;expired=0;
    $('millLock').checked=$('wideCut').checked=false;
    original={mill:copy(sample.mill),studio:copy(sample.studio)};
    $('ask').value='';compute();
@@ -185,7 +187,7 @@
         JSON.stringify(assigned)!==JSON.stringify(alt.participants))throw Error('Workshop terms changed. Recalculate the request.');
      CutEngine.recheck(accepted,next);
      for(const id of excluded){
-       delete original[id];
+       delete original[id];imported.delete(id);
        reason[id]='The change exceeds this workshop’s size limit. Reset or reconnect to start over.';
        accepted.blocked.find(b=>b.id===id).reason=reason[id];
        accepted.events.find(e=>e.agent===label(id)&&e.action==='Excluded').detail=reason[id];
@@ -202,7 +204,7 @@
  function audit(){
    $('events').replaceChildren();
    describeOffers($('auditData'));
-   set('auditInfo','The layout uses local rules and verified geometry. '+(kind==='web'?'Workshop files were loaded with permission.':'The workshop definitions are bundled.')+' Model activity appears only after a model question.');
+   set('auditInfo','The layout uses local rules and verified geometry. '+(imported.size?'Imported limits apply to '+Array.from(imported,label).join(' and ')+'. Verify the sender separately.':kind==='web'?'Workshop files were loaded with permission.':'The workshop definitions are bundled.')+' Model activity appears only after a model question.');
    for(const ev of [...sources,...doc.events,...calls]){
      const li=elem('li','',$('events'));elem('b',ev.agent+' · '+ev.action,li);elem('small',ev.detail,li);
    }
@@ -217,7 +219,7 @@
      if(!a||!o)throw Error('No current offer from this workshop.');
      inspecting=id;
      const q=doc.request,capacity=Math.max(...o.plans.map(p=>p.capacity));
-     set('offerSource',(kind==='web'?'Published':'Local')+' · Revision '+o.stock.version+' · Simulated');
+     set('offerSource',(imported.has(id)?'Workshop file':kind==='web'?'Published':'Local')+' · Revision '+o.stock.version+' · Simulated');
      set('offerTitle',label(id)+' can supply up to '+capacity);
      set('offerBrief',q.qty+' requested at '+size(q)+'. Only this workshop is included in the comparison.');
      const target=$('offerBars');target.replaceChildren();
@@ -281,7 +283,7 @@
      }catch{return {id,reason:'Could not load or validate this workshop.'}}
    }));
    if(ticket!==revision)return;
-   loading=false;kind=web?'web':'embedded';sources=[];reason={};original={};
+   loading=false;imported.clear();kind=web?'web':'embedded';sources=[];reason={};original={};
    for(const {id,site,reason:why} of results){
      if(site)original[id]=site;else reason[id]=why;
      sources.push({agent:label(id),action:site?(web?'Definition read':'Embedded definition'):'No offer',detail:why||(web?CutEngine.resolve(school,id).href:'Local file · no web request')});
@@ -297,19 +299,36 @@
    ['w','Sheet width',250,2400],['h','Sheet height',250,2400],['jobW','Piece width',50,2400],['jobH','Piece height',50,2400],
    ['thickness','Thickness',6,12],['kerf','Blade width',1,8],['cutBudget','Maximum cuts',3,150],['flexMm','Size flexibility',0,50]
  ];
- let draftVersion=0,importTicket=0;
+ let draftVersion=0,importTicket=0,reviewing=null,readingPolicy=false;
+ function importBusy(busy){
+   readingPolicy=busy;$('applyRevision').disabled=busy;$('definition').disabled=busy;
+ }
  function loadFields(source=null){
    const id=$('shop').value,stock=original[id].network.metadata.stock;
    const meta=(source||original[id]).network.metadata;
-   importTicket++;
+   importTicket++;importBusy(false);reviewing=source;
+   const locked=!!source||imported.has(id);
+   const requireNew=locked&&!source;
+   $('applyRevision').disabled=$('definition').disabled=requireNew;
+   $('rotate').disabled=locked;
+   hide('comparePolicy',!source);
    draftVersion=source?meta.stock.version:stock.version+1;
    $('policyFile').value='';
-   set('policyNote',(source?'Review imported limits. ':'')+'Revision '+stock.version+' → '+draftVersion+'. No changes until you apply.');
+   set('policyNote',requireNew?'File revision '+stock.version+' is active. Load a newer file for this role or reset the sample.':
+     (source?'File preview · ':'')+'Revision '+stock.version+' → '+draftVersion+'. No changes until you apply.');
+   if(source){
+     const card=$('comparePolicy'),next={...original,[id]:source};
+     const preview=plan(school,next,doc.request,{findAlt:false}).result;
+     const a=preview.allocations.find(x=>x.stock.id===id);
+     card.replaceChildren();
+     elem('b',doc.result.total+' → '+preview.total+' of '+doc.request.qty+' panels · '+preview.cuts+' cuts',card);
+     elem('div',label(id)+' would supply '+plural(a?.count||0,'panel')+'. '+(meta.stock.rotate?'Rotation permitted.':'Grain direction locked.')+' Both sample switches reset on approval.',card);
+   }
    $('shopFields').replaceChildren();
    for(const [key,title,min,max] of fields){
      const line=elem('label',title+(key==='cutBudget'?'':' (mm)'),$('shopFields'));
      const input=elem('input','',line);
-     Object.assign(input,{id:'edit'+key,type:'number',min,max,step:key==='thickness'?3:1,required:true,value:meta.stock[key]??meta.policy[key]});
+     Object.assign(input,{id:'edit'+key,type:'number',min,max,step:key==='thickness'?3:1,required:true,disabled:locked,value:meta.stock[key]??meta.policy[key]});
    }
    $('rotate').checked=meta.stock.rotate;set('editError','');
  }
@@ -318,6 +337,7 @@
  on('policyFile','change',async()=>{
    const file=$('policyFile').files?.[0];if(!file)return;
    const id=$('shop').value,ticket=++importTicket;
+   importBusy(true);hide('comparePolicy',true);set('policyNote','Reading file locally…');
    try{
      if(!file.size||file.size>131072)throw Error('Choose a JSON file up to 128 KiB.');
      let data;
@@ -329,6 +349,12 @@
  });
  click('workshops',()=>{loadFields();$('editor').showModal()});
  function revisionDraft(){
+   if(readingPolicy)throw Error('Wait for the workshop file to finish loading.');
+   if(reviewing){
+     const id=$('shop').value;
+     return {id,next:CutEngine.readRevision(original[id],reviewing.network)};
+   }
+   if(imported.has($('shop').value))throw Error('Load a newer workshop file or reset the sample.');
    const id=$('shop').value,next=copy(original[id]),m=next.network.metadata;
    for(const [key] of fields)(Object.hasOwn(m.stock,key)?m.stock:m.policy)[key]=$('edit'+key).valueAsNumber;
    m.stock.rotate=$('rotate').checked;m.stock.version=draftVersion;
@@ -340,15 +366,17 @@
    e.preventDefault();
    try{
      const {id,next}=revisionDraft(),old=doc;
+     if(reviewing)imported.add(id);
      original[id]=next;custom=true;kind='sample';
      $('millLock').checked=$('wideCut').checked=false;
      compute();
+     if(reviewing)doc.events.unshift({agent:label(id),action:'Workshop file applied',detail:'Revision '+next.network.metadata.stock.version+' · stock and limits only. File origin unverified.'});
      try{CutEngine.recheck(old,sites)}
      catch{
        doc.events.unshift({agent:'Verifier',action:'Rejected stale plan',detail:label(id)+' now has revision '+next.network.metadata.stock.version+'.'});
        warning('Old plan rejected. '+label(id)+' changed its offer. Showing the recalculated plan with both test switches reset.');
      }
-     $('editor').close();
+     $('editor').close();showStage();
    }catch(e){set('editError',e.message)}
  });
  click('definition',()=>{
@@ -381,7 +409,7 @@
    elem('p',r.cuts+' cuts for '+r.total+' panels, compared with '+r.baseCuts+' cuts for '+r.baseline+' originally.',target);
    for(const a of r.allocations){
      const s=a.stock;
-     elem('p',label(s.id)+' · rev '+s.version+' · '+s.w+' × '+s.h+' mm · '+plural(a.count,'panel')+' · '+plural(a.usedCuts,'cut')+' · '+s.kerf+' mm blade · '+(a.plan.rotated?'turn both jobs 90°':'keep both jobs as placed'),target);
+     elem('p',label(s.id)+(imported.has(s.id)?' · workshop file':'')+' · rev '+s.version+' · '+s.w+' × '+s.h+' mm · '+plural(a.count,'panel')+' · '+plural(a.usedCuts,'cut')+' · '+s.kerf+' mm blade · '+(a.plan.rotated?'turn both jobs 90°':'keep both jobs as placed'),target);
    }
    if(r.missing)elem('p',plural(r.missing,'panel')+' still needed.',target);
    if(expired)elem('p','Snapshot valid for export until '+new Date(expired).toLocaleTimeString()+'. No live stock guarantee.',target);
@@ -395,7 +423,7 @@
  click('json',()=>{
    try{
      verified();
-     download('before-the-cut-'+doc.request.w+'x'+doc.request.h+'.json',{...doc,simulation:true,source:kind,exportedAt:new Date().toISOString(),validUntil:expired?new Date(expired).toISOString():null});
+     download('before-the-cut-'+doc.request.w+'x'+doc.request.h+'.json',{...doc,simulation:true,source:imported.size?'workshop-files':kind,importedRoles:[...imported],exportedAt:new Date().toISOString(),validUntil:expired?new Date(expired).toISOString():null});
    }catch(e){set('saveError',e.message)}
  });
  click('print',()=>{

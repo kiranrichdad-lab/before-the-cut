@@ -326,3 +326,12 @@ figcaption span{font-size:13px;font-variant-numeric:tabular-nums}
  .seg button{gap:6px;padding-inline:6px}
  #offerCard .actions button{width:100%}
 }
+
+.exchangeLink{color:var(--jade);font-size:14px;font-weight:650;display:inline-flex;align-items:center;gap:6px;min-height:40px;text-underline-offset:4px}
+#networkCard .exchangeLink{display:flex;justify-content:center;margin-top:6px}
+#editor .exchangeLink{margin-bottom:4px}
+#comparePolicy{border-left:3px solid var(--jade);background:#eff7ec;border-radius:6px;padding:12px 14px;font-size:14px;line-height:1.45;margin:10px 0}
+#comparePolicy b{display:block;font-size:16px;margin-bottom:4px}
+#shopFields input:disabled{opacity:1;color:#24473d;background:#f3f5f0}
+
+@media(min-width:590px) and (max-width:790px){#networkCard{flex-wrap:wrap}#networkCard .exchangeLink{margin:0}}

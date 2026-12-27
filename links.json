@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "networks": {
+    "school": {
+      "mill": "https://raw.githubusercontent.com/kiranrichdad-lab/before-the-cut/main/site/peers/mill/mill",
+      "studio": "https://kiranrichdad-lab.github.io/before-the-cut/site/peers/studio/studio"
+    }
+  }
+}

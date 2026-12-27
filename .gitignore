@@ -1,0 +1,9 @@
+dist/
+preview/
+node_modules/
+.env
+.env.*
+.DS_Store
+*.local
+*.log
+

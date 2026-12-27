@@ -471,7 +471,7 @@ test('explicit workshop request renders a checked fact separately from model pro
     const n=calls.length;
     const name=n===1?'mill':'website_offer';
     const message=n<=2?{content:null,tool_calls:[{id:'id'+n,type:'function',function:{name,arguments:JSON.stringify(dims)}}]}:
-        {content:n===3?'Single shop checked.':'Test summary.'};
+        {content:n===3?'LAYOUT':'COVERAGE'};
     return new Response(JSON.stringify({choices:[{message,finish_reason:n<=2?'tool_calls':'stop'}]}),{headers:{'Content-Type':'application/json'}});
   }});
   await act('sourceButton');
@@ -492,8 +492,8 @@ test('explicit workshop request renders a checked fact separately from model pro
   assert.deepEqual(JSON.parse(calls[1].messages[1].content),dims);
   assert.equal(get('proofCard').hidden,false);
   assert.match(get('proofValue').textContent,/3 originally → 6 of 12/);
-  assert.match(get('conversation').textContent,/Test summary/);
-  assert.doesNotMatch(get('proofCard').textContent,/Test summary/);
+  assert.match(get('conversation').textContent,/6 still needed.*No stock reserved/);
+  assert.match(get('proofCard').textContent,/Model focus · coverage/);
   await act('inspectProof');
   assert.match(get('events').textContent,/mill_planner.*website_offer/);
   get('audit').close();

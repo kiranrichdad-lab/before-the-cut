@@ -312,7 +312,7 @@ for (const id of ['mill', 'studio']) {
   test('explicit ' + id + ' consultation forces exactly two named calls and two tool-free summaries', async t => {
     const sent = intercept(t, ...explicitReplies(id));
     const task = classroom(id);
-    assert.equal(await task.run(), 'Coordinator reply.');
+    assert.match(await task.run(),/Model suggestion withheld.*6 of 12.*No stock reserved/);
     assert.equal(sent.length, 4);
     for (const [index, name] of [[0, id], [1, 'website_offer']]) {
       const req = sent[index];
@@ -332,8 +332,8 @@ for (const id of ['mill', 'studio']) {
     assert.deepEqual(JSON.parse(sent[1].messages[1].content), size);
     for (const req of sent.slice(1, 3)) assert(!req.options.body.includes('Class 8A'));
     assert(sent.every(req => req.model === config.model && req.url === config.url + '/chat/completions'));
-    const payload = JSON.parse(sent[3].messages.at(-1).content);
-    assert.equal(payload.explanation, 'Workshop reply.');
+    const payload = JSON.parse(sent[3].messages.find(m=>m.role==='tool').content);
+    assert.match(payload.explanation,/Model suggestion withheld.*6 of 12.*No stock reserved/);
     assert.equal(payload.offer.workshop.id, id);
     assert.deepEqual(task.events.filter(e => e.evidence).map(e => e.evidence), [
       { id, revision: 1, ...size, total: 6, baseline: 3, missing: 6 }
@@ -496,7 +496,7 @@ test('same-origin llama-server completes a streamed consultation without Authori
   ]) await assert.rejects(model.run({ ...classroom('studio').params, config: invalid }));
   assert.equal(sent.length, 0);
   const response = await model.run({ ...classroom('studio').params, config: local });
-  assert.equal(response, 'Coordinator reply.');
+  assert.match(response,/6 of 12.*No stock reserved/);
   assert.equal(sent.length, 4);
   for (const { url, options } of sent) {
     assert.equal(url, local.url + '/chat/completions');
@@ -512,3 +512,22 @@ test('same-origin llama-server completes a streamed consultation without Authori
   assert.equal(sent.at(-1).options.headers.Authorization, 'Bearer ' + config.key);
 });
 
+test('unsupported stock promises never reach the teacher or coordinator during shop consultation', async t => {
+  const claim='The workshop supports the requested dimensions and quantity. The workshop is ready to proceed with the job.';
+  const sent=intercept(t,json(call('mill',size)),json(call('website_offer',size)),answer(claim),answer(claim),answer(claim));
+  const task=classroom('mill');
+  const result=await task.run();
+  assert.match(result,/Model suggestion withheld.*6 of 12.*6 still needed.*No stock reserved/);
+  assert.doesNotMatch(sent[3].options.body+result,/ready to proceed|supports the requested/);
+  assert.equal(task.events.filter(e=>e.type==='focus' && e.status==='blocked').length,2);
+  assert.match(await scenario().run(),/cannot confirm inventory/);
+});
+
+test('workshop and coordinator may suggest a focus but cannot supply the numbers', async t=>{
+  const sent=intercept(t,json(call('mill',size)),json(call('website_offer',size)),answer('LAYOUT'),answer('CUTS'));
+  const task=classroom('mill');
+  assert.match(await task.run(),/6 of 12.*9 of 24 allowed cuts.*3 mm blade.*Shortfall: 6/);
+  const response=JSON.parse(sent[3].messages.find(m=>m.role==='tool').content);
+  assert.match(response.explanation,/3 in the original layout and 6 in the proposed/);
+  assert.deepEqual(task.events.filter(e=>e.type==='focus' && e.status==='ok').map(e=>e.tool),['LAYOUT','CUTS']);
+});

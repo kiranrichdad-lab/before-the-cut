@@ -70,8 +70,8 @@ try{
  assert.equal(requests.length,4);
  assert(requests.every(r=>r.model==='qwen3-1.7b'&&r.stream===true));
  const [coordinator,shop,shopFinish,finish]=requests;
- const tool=r=>r.messages.at(-1);
- const readCall=r=>r.messages.at(-2).tool_calls[0].function;
+ const tool=r=>r.messages.find(m=>m.role==='tool');
+ const readCall=r=>r.messages.find(m=>m.role==='assistant').tool_calls[0].function;
  const dims={w:150,h:200,qty:12};
  assert.equal(coordinator.tool_choice.function.name,'mill');
  assert.equal(shop.tool_choice.function.name,'website_offer');
@@ -94,9 +94,31 @@ try{
  const reply=(await page.locator('#conversation p:last-child span').innerText()).trim();
  assert(reply && !/unavailable|timed out|incomplete|failed|stopped|unable to/i.test(reply));
  console.log('Checked tool evidence:',await text('proofValue'));
- console.log('Workshop model explanation:',delivered.explanation.slice(0,650));
+ assert.match(reply,/Simulation only. No stock reserved/);
+ assert.doesNotMatch(summary+' '+delivered.explanation,/ready to proceed|supports the requested dimensions and quantity/i);
+ console.log('Workshop recommendation rendered from checked facts:',delivered.explanation.slice(0,650));
+ await get('inspectProof').click();
+ console.log('Model focus trace:',(await get('events').locator('li').allInnerTexts()).filter(x=>x.includes('Model focus')).join(' / '));
+ await page.keyboard.press('Escape');
  console.log('PASS: directed workshop delegation with real model inference, four HTTP responses, two verified tool calls, unchanged request, no credentials.',Date.now()-start,'ms');
- console.log('Review prose manually. Numeric assertions apply to the checked geometry, not a general guarantee of language-model accuracy.');
+ console.log('The visitor chose the workshop. Tool selection was constrained. Testing unforced routing next.');
+ const again=Date.now();
+ await get('ask').fill('Which workshops are selected for my request? Check the current permissions only. Do not calculate or propose a layout. Answer in one sentence.');
+ await get('send').click();
+ await page.locator('#send[aria-label="Send"]').waitFor({timeout:105000});
+ const second=requests.slice(4);
+ const choiceNames=second.flatMap(r=>r.messages.flatMap(m=>(m.tool_calls||[]).map(c=>c.function.name)));
+ const freeReply=(await page.locator('#conversation p:last-child span').innerText()).trim();
+ console.log('Unforced response:',freeReply.slice(0,500));
+ console.log('Tools seen on follow-up turns:',[...new Set(choiceNames)].join(', '));
+ assert(second.length>=2&&second.every(r=>!r.tool_choice));
+ assert(choiceNames.includes('website_read_request'),'No read of current permissions.');
+ assert.match(freeReply,/mill/i);
+ assert.doesNotMatch(freeReply,/ready to proceed|timed out|failed|unavailable|stopped|incomplete/i);
+ assert.equal(reads.length,2);
+ assert.equal(await text('total'),'6');
+ assert.deepEqual(errors,[]);
+ console.log('PASS: model picked the request tool without a forced call.',Date.now()-again,'ms');
 } finally {
  await browser.close();
 }

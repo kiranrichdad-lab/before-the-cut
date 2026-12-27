@@ -396,7 +396,23 @@ test('hosted model fixture calls the real read-plan tool and sees evidence only 
   await act('allow');
   tally(6);
   await act('settings');
+  // An autofill client may reselect the same provider after it fills the
+  // key. Preserve edits only for the same destination and clear on a switch.
+  const initialRouter=get('router').value;
   get('key').value=key;
+  get('model').value='custom-model';
+  await act('router','change');
+  assert.equal(get('key').value,key);
+  assert.equal(get('model').value,'custom-model');
+  get('router').value='https://openrouter.ai/api/v1';
+  await act('router','change');
+  assert.equal(get('key').value,'');
+  get('key').value='another-synthetic-marker';
+  get('router').value=initialRouter;
+  await act('router','change');
+  assert.equal(get('key').value,'');
+  get('key').value=key;
+  await act('router','change');
   await act('setProvider','submit');
   assert.equal(modelCalls.length,0);
   get('ask').value='Which workshop can help?';

@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.openai.com https://openrouter.ai https://api.otari.ai https://eu.api.otari.ai 'self' https://raw.githubusercontent.com https://kiranrichdad-lab.github.io; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Before the Cut · School art panels</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%230e4036'/%3E%3Cpath fill='%23d2f389' d='M6 9h18v22H6zM27 9h7v9h-7zM27 21h7v10h-7z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=61dd8376e305">
+<link rel="stylesheet" href="style.css?v=da48d2b10c54">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -66,7 +66,7 @@
    <div class="insights"><div><b id="protected"></b><small id="effort"></small></div><button class="secondary" id="replay">Replay cuts<svg><use href="#i-arrow"/></svg></button></div>
    <details id="decision"><summary>Why this allocation?</summary><div id="reasons"></div></details>
   </section>
-  <div class="card network" id="networkCard"><div><h2><svg><use href="#i-graph"/></svg>Workshop networks</h2><p id="networkNote">Using built-in samples.</p></div><button id="connect" class="secondary" aria-controls="consent">Connect workshops</button></div>
+  <div class="card network" id="networkCard"><div><h2><svg><use href="#i-graph"/></svg>Workshop networks</h2><p id="networkNote">Using built-in samples.</p></div><button id="connect" class="secondary" aria-controls="consent">Connect workshops</button><a class="exchangeLink" href="./Workshop-Exchange.html" target="_blank" rel="noopener noreferrer">Open Workshop Exchange <span aria-hidden="true">↗</span></a></div>
   <section class="card chat" id="agentChat"><div class="chathead"><h2><svg><use href="#i-ask"/></svg>Ask the coordinator</h2><button class="quiet" id="activity">View agent activity<svg><use href="#i-arrow"/></svg></button></div>
    <div id="conversation" role="log" aria-label="Answers"></div>
    <div id="proofCard" hidden role="status"><b id="proofTitle"></b><span id="proofValue"></span><button id="inspectProof" class="quiet">Inspect steps</button></div>
@@ -112,16 +112,16 @@
 </dialog>
 <dialog id="audit" aria-labelledby="auditHeading"><button class="close" aria-label="Close">×</button><div class="eyebrow">Latest calculation</div><h2 id="auditHeading">Agent activity</h2><p id="auditInfo"></p><div id="auditData"></div><ol id="events"></ol></dialog>
 <dialog id="editor" aria-labelledby="editorHeading"><button class="close" aria-label="Close">×</button><div class="eyebrow">Workshop sandbox</div><h2 id="editorHeading">Change a workshop</h2>
- <p>Edit one local policy. Each sheet has two identical existing pieces. A revision invalidates earlier offers.</p>
+ <p>Use the sample editor or review a newer workshop file. A revision invalidates earlier offers.</p><a class="exchangeLink" href="./Workshop-Exchange.html" target="_blank" rel="noopener noreferrer">Open Workshop Exchange <span aria-hidden="true">↗</span></a>
  <form id="editForm">
   <label>Workshop<select id="shop"><option value="mill">North Mill</option><option value="studio">East Studio</option></select></label>
   <details class="import"><summary>Review a workshop file</summary>
   <small>Choose a newer network JSON for this workshop. Only stock and policy fields are copied locally. Check the source yourself before applying.</small>
   <input id="policyFile" type="file" accept=".json,application/json" aria-label="Workshop JSON file"></details>
-  <small id="policyNote" role="status"></small><div id="shopFields"></div><label class="switch">Allow both pieces to rotate<input id="rotate" type="checkbox"></label>
+  <small id="policyNote" role="status"></small><div id="comparePolicy" hidden class="revisionCard" role="status"></div><div id="shopFields"></div><label class="switch">Allow both pieces to rotate<input id="rotate" type="checkbox"></label>
   <small>Use whole millimetres. Both pieces must fit side by side with room for the blade. Applying a revision clears both test switches.</small>
   <p id="editError" class="error" role="alert"></p>
-  <div class="actions"><button type="button" class="secondary" id="definition">Export network</button><button type="submit" class="primary">Apply revision</button></div>
+  <div class="actions"><button type="button" class="secondary" id="definition">Export network</button><button id="applyRevision" type="submit" class="primary">Apply revision</button></div>
  </form>
 </dialog>
 <dialog id="player" aria-labelledby="replayTitle"><button class="close" aria-label="Close">×</button><div class="eyebrow" id="replayType"></div><h2 id="replayTitle">Replay cuts</h2>
@@ -135,7 +135,7 @@
  <p>Each drawing scales its sheet separately. The arrows track the orientation of the existing pieces. Top view removes perspective.</p>
  <p>Each workshop publishes its own stock, cut limit and flexibility. The browser tries two layouts per sheet and grids in the spare strips. It checks whole cuts, blade width and exact dimensions, then combines offers. Equal results favour fewer rearrangements, cuts and pickups. Other layouts may fit more.</p>
  <p>Try a 4 mm blade. A smaller panel needs your approval. A school panel can turn in either direction. Grain locks apply to existing pieces only.</p>
- <p>To exchange a policy, open Workshops, edit the settings and export the network. Another user can select the matching workshop and review the file before applying it. Check the source of any file you import.</p>
+ <p>A workshop can use Workshop Exchange to set its limits and download a network file. Select its role in Workshops and review the file before applying it. A file does not prove identity. After saving your plan, return the JSON for a local check against the workshop’s actual draft. Only exchange synthetic examples.</p>
  <p>Local rules use the sample definitions or approved public copies. Connecting reads data, never peer code. Use “Review offer” to inspect a single workshop and compare its original and revised capacities. With a model configured, you can request a separate explanation from that workshop. A checked offer and the model’s explanation are displayed separately. Review model answers against the verified layout.</p>
 </dialog>
 <div id="printable"></div>
@@ -146,5 +146,5 @@
 <script src="engine.js?v=25844d91afca"></script>
 <script src="actions.js?v=e0a403b3622d"></script>
 <script src="drawing.js?v=cf9baf2e9064"></script>
-<script src="app.js?v=46304132c202"></script>
+<script src="app.js?v=29adaaa217ed"></script>
 </body></html>

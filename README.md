@@ -23,7 +23,11 @@ Use the [hosted application](https://kiranrichdad-lab.github.io/before-the-cut/)
 
 Open **Review offer** under a sheet. The two bars compare what this shop can supply before and after rearrangement. The assignment is what the coordinator actually requests from it. Choose a smaller class size to see why the two can differ. With a model configured, **Ask North Mill** explicitly limits the discussion to that one approved shop. Ordinary questions leave the choice of tools to the model.
 
-For a two-person offline trial, the first person can edit a sample in **Workshops** and choose **Export network**. The second person selects the same workshop and uses **Review a workshop file** to inspect and apply the newer revision. The importer copies only recognized stock and policy fields, ignoring prompts and other executable material. Treat the file as unverified until you confirm its origin.
+## A workshop can decline the proposed change
+
+Open [Workshop Exchange](https://kiranrichdad-lab.github.io/before-the-cut/Workshop-Exchange.html) or use the [two-person guide](docs/WORKSHOP.md). The operator sets the rules on their own device. For instance, a workshop can forbid rotation when a visible grain direction matters. Its offer drops from six panels to three. The school can preview the new total of nine, accept the revision and send a plan back. The workshop checks the assignment against its original rules. A later revision makes the returned plan stale.
+
+No sign-in, shared API key or public hosting is needed for this file exchange. A separate publisher can also export three JSON files for a reviewed HTTPS integration. The two roles in the hosted example are still simulations under one publisher. No real school or supplier is represented.
 
 The workshop selector uses embedded definitions in the portable file. In the hosted build, **Connect workshops** lists exact network destinations before reading them. Declined or unavailable workshops contribute nothing. Reset restores the embedded sample and clears model credentials.
 

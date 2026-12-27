@@ -33,7 +33,7 @@ The runner starts a read-only server on IPv4 loopback, then launches a clean bro
 | Find panels | 12 panels from two workshops, with 6 in unchanged layouts |
 | Lock mill orientation | 9 panels, with mill jobs kept in their original orientation |
 | Reset and widen the blade to 4 mm | 8 panels and 4 missing at the original dimensions |
-| Explicitly accept a smaller size | 12 panels at 150 × 190 mm, still using the 4 mm blade |
+| Explicitly accept a smaller size | 12 panels at 150 × 199 mm, still using the 4 mm blade |
 | Request seven 140 × 180 mm panels | The export and the answer to “How many panels fit?” both reflect the revised brief |
 | Ask about a hypothetical two-panel request | The response changes to 2 of 2. The exported brief still requests seven |
 | Decline peer access | The connected view shows zero, with no workshop requests before consent |

@@ -39,7 +39,7 @@ The two peers are separately addressable data publishers. Their definitions run 
 
 A teacher asks for twelve panels. At North Mill the original jobs use two widths of 397 mm plus a 3 mm separation. Another 3 mm split leaves a 200 mm strip. Three 200 × 150 mm panels fit along its 600 mm length. Turning both pieces changes the occupied height to 397 mm. The horizontal separation leaves a 200 mm high strip across the full 1,000 mm width. Six 150 × 200 mm panels fit. The exact same two jobs are still present.
 
-The partner site has different dimensions, a separate cut budget and its own tolerance. When a shop refuses a turn, an attractive geometric layout never becomes an offer. A cut budget can shorten the offered prefix. The coordinator compares quantities for the original arrangements separately from all admissible arrangements. It accepts at most the school request. A size reduction is a separate proposed brief. The planner tries a single-axis reduction in 10 mm increments subject to workshop limits. The user must approve recalculation. Any newly entered request is evaluated afresh.
+The partner site has different dimensions, a separate cut budget and its own tolerance. When a shop refuses a turn, an attractive geometric layout never becomes an offer. A cut budget can shorten the offered prefix. The coordinator compares quantities for the original arrangements separately from all admissible arrangements. It accepts at most the school request. A size reduction is a separate proposed brief. The planner tries whole-millimetre reductions of one dimension, subject to workshop limits. It maximizes covered demand, then minimizes the reduction and cut count. It stops after trying both axes at the first reduction that fills the request. A smaller panel can require another trimming cut, so coverage need not increase for every reduction. The user must approve recalculation. Any newly entered request is evaluated afresh.
 
 ## Model path
 
@@ -66,7 +66,7 @@ sequenceDiagram
     C-->>U: Show alongside verified plan
 ```
 
-This is an allowed execution path. Actual tool choice depends on the model. The local planner can also run without inference. A configured model does not automatically receive the request until the visitor sends a question. The model may still generate errors. A successful HTTP response does not certify stock, funding, the suitability of a machine, a booking or a completed transaction.
+For ordinary questions the model selects its tools. A visitor can also ask one selected shop directly. In that case the runtime binds the request, requires the chosen shop and its offer action, and limits both final model responses to a suggested focus. The application writes the explanation from the checked measurements. See [inference evidence](INFERENCE.md). The local planner can also run without inference. A configured model does not automatically receive the request until the visitor sends a question. The model may still generate errors. A successful HTTP response does not certify stock, funding, the suitability of a machine, a booking or a completed transaction.
 
 ## Security decisions
 

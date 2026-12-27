@@ -1,6 +1,16 @@
 # Quality record
 
-Initial release build, 27 December 2026. Node 24.24.0 on Apple Silicon. The attached [test log](node-tests.txt) is from the packaged source build. It covers the portable scripts and the hosted entrypoint with controlled, in-memory transports. These are not live provider, public hosting, screen reader or browser results.
+Revised build, 27 December 2026. Node 24.24.0 on Apple Silicon. The attached [test log](node-tests.txt) is from the packaged source build. It covers the portable scripts and the hosted entrypoint with controlled, in-memory transports. These are not live provider, public hosting, screen reader or browser results.
+
+See [live inference](INFERENCE.md) for the separate real Chrome run and what it can establish.
+
+## Results on 27 December
+
+- All 103 tests passed in both the local and the published address configurations. The same cases ran twice. The log below records the local run.
+- [Chrome captures](https://kiranrichdad-lab.github.io/before-the-cut/docs/walkthrough.html) show the two published networks, shop comparison, 4 mm blade trade and narrow layout. The page had no horizontal overflow at 320, 375, 390, 590, 600, 768, 790, 791, 820, 1024, 1280 or 1470 CSS pixels. These are desktop browser measurements.
+- [Real model evidence](INFERENCE.md) records two actual Qwen turns using synthetic data on a temporary test machine. The free Pages demonstration runs its planning rules without a model. A credentialed external API was not tested.
+- A separate review found that accepting a smaller panel could silently bring back a workshop that declined the change. The regression failed with eight panels instead of four. In [the revised public build](https://github.com/kiranrichdad-lab/before-the-cut/commit/1b6abe6357f37d4de2b1aa60f667fe1dc9aee23b), set North Mill’s size flexibility to zero and ask for twelve 205 × 210 mm panels. Approve the suggested width of 200 mm. Chrome kept only East Studio, four panels, seven cuts and two replayed layouts in Save plan. The automated test checks the downloaded JSON and repeat calculation.
+- The [sponsor checker workflow](https://github.com/kiranrichdad-lab/before-the-cut/actions/workflows/conformance.yml) uses scripted responses. A pass there does not establish hosted language model access or contest acceptance.
 
 ## Reproduce
 

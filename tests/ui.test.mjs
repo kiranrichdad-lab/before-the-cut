@@ -500,3 +500,31 @@ test('explicit workshop request renders a checked fact separately from model pro
   await act('reset');
   assert(get('proofCard').hidden);
 });
+
+test('acceptance keeps the quoted cuts, quantity and workshop limits through export',async t=>{
+  const {get,act,tally,downloads}=boot(t);
+  await act('workshops');
+  get('editflexMm').value=0;
+  await act('editForm','submit');
+  get('width').value=205;
+  get('height').value=210;
+  await act('brief','submit');
+  assert.match(get('counterText').textContent,/width by 5 mm for 4 of 12 panels in 7 cuts/);
+  await act('applyAlt');
+  tally(4);
+  assert.match(get('status').textContent,/North Mill excluded.*size limit/);
+  assert(get('reviewmill').disabled);
+  assert.equal(get('width').value,'200');
+  assert.match(get('effort').textContent,/7 cuts total/);
+  await act('brief','submit');
+  tally(4);
+  await act('download');
+  await act('json');
+  const plan=JSON.parse(await downloads[0].body.text());
+  assert.deepEqual(plan.offers.map(o=>o.stock.id),['studio']);
+  assert.equal(plan.result.cuts,7);
+  assert.equal(plan.result.total,4);
+  assert.equal(plan.blocked[0].id,'mill');
+  await act('reset');
+  tally(12);
+});

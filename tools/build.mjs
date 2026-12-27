@@ -2,6 +2,7 @@
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {workshopHTML} from './workshop.mjs';
 import '../site/model.js';
 import '../site/geometry.js';
 import '../site/engine.js';
@@ -44,11 +45,14 @@ const scripts=scriptNames.map(name=>{
 const content=source('index.html');
 function html(portable){
  const csp="default-src 'none'; script-src "+(portable?"'unsafe-inline'":"'self'")+"; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src "+[...routers,...(portable?[]:["'self'",...origins])].join(' ')+"; base-uri 'none'; form-action 'none'; object-src 'none'";
- return content.replace('<!--POLICY-->',()=>'<meta http-equiv="Content-Security-Policy" content="'+csp+'">')
+ return content.replaceAll('<!--EXCHANGE-->',portable?'':'<a class="exchangeLink" href="./Workshop-Exchange.html" target="_blank" rel="noopener noreferrer">Open Workshop Exchange <span aria-hidden="true">↗</span></a>').replace('<!--POLICY-->',()=>'<meta http-equiv="Content-Security-Policy" content="'+csp+'">')
  .replace('<!--STYLES-->',()=>portable?'<style>'+css+'</style>':'<link rel="stylesheet" href="style.css">')
  .replace('<!--DATA-->',()=>'<script id="sample" type="application/json">'+JSON.stringify({portable,sample}).replaceAll('<','\\u003c')+'</script>')
  .replace('<!--SCRIPTS-->',()=>scripts.map(({file,body})=>portable?'<script>\n'+body.replace(/<\/script/gi,'<\\/script')+'\n</script>':'<script src="'+file+'"></script>').join('\n'));
 }
+const operator=workshopHTML();
+out('dist/Workshop-Exchange.html',operator);
+out('preview/Workshop-Exchange.html',operator);
 out('dist/index.html',html(false));
 out('dist/style.css',css);
 out('dist/.nojekyll','');

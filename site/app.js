@@ -131,13 +131,16 @@
    set('constraintNote',kind==='web'?'Reset to edit the sample. Published policies are read-only.':'Changes only affect this simulation.');
    dirty();
  }
+ function installPlan(next,result){
+   cancel();revision++;sites=next;doc=result;base=false;calls=[];
+   $('conversation').replaceChildren();hide('proofCard',true);
+   render();
+ }
  function compute(q=request()){if(loading)return;
    try{
      CutEngine.checkBrief(q);
      const next=selected(),result=plan(school,next,q);
-     cancel();revision++;sites=next;doc=result;base=false;calls=[];
-     $('conversation').replaceChildren();hide('proofCard',true);
-     render();
+     installPlan(next,result);
    }catch(e){warning('Cannot plan. '+e.message);$('download').disabled=true}
  }
  function reset(){
@@ -168,8 +171,29 @@
  for(const id of ['millLock','wideCut'])on(id,'change',()=>compute());
  click('applyAlt',()=>{
    if(!doc.alternative||dirty())return;
-   const q=doc.alternative.request;fill(q);compute(q);
-   doc.events.unshift({agent:'School',action:'Accepted new dimensions',detail:size(q)+' · new brief'});
+   // Replaying the quote as a fresh request (delta = 0) could silently
+   // re-admit a shop that declined the size change. Validate before committing.
+   try{
+     if(loading||expired&&Date.now()>expired)throw Error('Reload the workshop definitions first.');
+     CutEngine.recheck(doc,sites);
+     const alt=doc.alternative,q=alt.request,next=selected();
+     const excluded=ids.filter(id=>next[id]&&next[id].network.metadata.policy.flexMm<alt.delta);
+     for(const id of excluded)delete next[id];
+     const accepted=plan(school,next,q,{delta:alt.delta,findAlt:false});
+     const assigned=accepted.result.allocations.filter(a=>a.count).map(a=>a.stock.id);
+     if(accepted.result.total!==alt.total||accepted.result.cuts!==alt.cuts||
+        JSON.stringify(assigned)!==JSON.stringify(alt.participants))throw Error('Workshop terms changed. Recalculate the request.');
+     CutEngine.recheck(accepted,next);
+     for(const id of excluded){
+       delete original[id];
+       reason[id]='The change exceeds this workshop’s size limit. Reset or reconnect to start over.';
+       accepted.blocked.find(b=>b.id===id).reason=reason[id];
+       accepted.events.find(e=>e.agent===label(id)&&e.action==='Excluded').detail=reason[id];
+     }
+     accepted.events.unshift({agent:'School',action:'Accepted new dimensions',detail:size(q)+' · '+assigned.map(label).join(' and ')});
+     fill(q);installPlan(next,accepted);showStage();
+   }catch(e){warning('Cannot accept this proposal. '+e.message)}
+
  });
  click('flat',()=>{flat=!flat;render()});
  for(const id of ['before','after'])click(id,()=>{const next=id==='before';if(next!==base){base=next;render(true)}});

@@ -75,13 +75,22 @@
   }
 
   const routers = ['https://api.openai.com/v1', 'https://openrouter.ai/api/v1', 'https://api.otari.ai/api/v1', 'https://eu.api.otari.ai/api/v1'];
+  const localRouter = globalThis.location?.origin === 'http://127.0.0.1:8787' &&
+    globalThis.location?.protocol === 'http:' ? 'http://127.0.0.1:8787/v1' : null;
+  if (localRouter) routers.push(localRouter);
   function validateConfig(config) {
-    requireThat(object(config) && string(config.key, 2048) && /^[!-~]+$/.test(config.key),
-      'Enter the provider key in model settings.');
-    requireThat(typeof config.url === 'string' && routers.includes(config.url.replace(/\/$/, '')) &&
-      !config.url.includes(config.key), 'Choose a supported HTTPS model router.');
+    requireThat(object(config) && typeof config.url === 'string', 'Choose a supported model router.');
+    const router = config.url.replace(/\/$/, '');
+    requireThat(routers.includes(router), 'Choose a supported model router.');
+    if (router === localRouter) {
+      requireThat(config.key === '', 'Local inference does not accept credentials.');
+    } else {
+      requireThat(string(config.key, 2048) && /^[!-~]+$/.test(config.key),
+        'Enter the provider key in model settings.');
+      requireThat(!config.url.includes(config.key), 'Choose a supported HTTPS model router.');
+    }
     requireThat(string(config.model, 160) && /^[A-Za-z0-9_.:/-]+$/.test(config.model) &&
-      !config.model.includes(config.key), 'Enter a valid model ID.');
+      (!config.key || !config.model.includes(config.key)), 'Enter a valid model ID.');
     return true;
   }
 
@@ -96,7 +105,8 @@
     const n = Object.keys(args).length;
     if (id === 'verifier') return n === 1 && string(args.request, 2048);
     if (peers.includes(id) || id === 'website_try_size' || id === 'website_offer') {
-      return n === 3 && between(args.w, 50, 1200) && between(args.h, 50, 1200) && between(args.qty, 1, 60);
+      return n === 3 && ['w', 'h', 'qty'].every(k => Object.hasOwn(args, k)) &&
+        between(args.w, 50, 1200) && between(args.h, 50, 1200) && between(args.qty, 1, 60);
     }
     return n === 0;
   }
@@ -105,7 +115,7 @@
   // Parse UTF-8 SSE incrementally. Never run a partial tool argument or show
   // untrusted model text until the complete choice has passed validation.
   async function readChoice(response) {
-    const stream = response.headers.get('content-type')?.includes('text/event-stream');
+    const stream = response.headers.get('content-type')?.toLowerCase().includes('text/event-stream');
     const reader = response.body?.getReader();
     requireThat(reader, malformed);
     const utf8 = new TextDecoder('utf-8', { fatal: true });
@@ -114,11 +124,13 @@
     function ingest(data) {
       if (data === '[DONE]') { done = true; return; }
       const packet = JSON.parse(data);
-      requireThat(!packet.error && Array.isArray(packet.choices), malformed);
+      requireThat(object(packet) && !packet.error && Array.isArray(packet.choices) && packet.choices.length <= 1, malformed);
       if (!packet.choices.length) return; // Terminal usage report.
       const choice = packet.choices[0];
-      const delta = choice.delta || choice.message;
-      requireThat(!end && object(delta) && !delta.refusal && !delta.function_call, malformed);
+      requireThat(object(choice) && (choice.index ?? 0) === 0 && !end, malformed);
+      // Some compatible routers omit the empty terminal delta.
+      const delta = choice.delta ?? choice.message ?? (choice.finish_reason ? {} : null);
+      requireThat(object(delta) && !delta.refusal && !delta.function_call, malformed);
       if (delta.content != null) {
         requireThat(typeof delta.content === 'string', malformed);
         content += delta.content;
@@ -127,17 +139,20 @@
       if (delta.tool_calls != null) {
         requireThat(Array.isArray(delta.tool_calls), malformed);
         delta.tool_calls.forEach((part, ordinal) => {
+          requireThat(object(part) && (part.function == null || object(part.function)), malformed);
           const index = part.index ?? ordinal;
           requireThat(between(index, 0, 5) && (!part.type || part.type === 'function'), malformed);
           const call = calls[index] ??= { id: '', type: 'function', function: { name: '', arguments: '' } };
-          if (part.id) {
-            requireThat(typeof part.id === 'string' && (!call.id || call.id === part.id), malformed);
+          if (part.id != null && part.id !== '') {
+            requireThat(string(part.id, 200) && (!call.id || call.id === part.id), malformed);
             call.id = part.id;
           }
           for (const key of ['name', 'arguments']) {
             const text = part.function?.[key] ?? '';
             requireThat(typeof text === 'string', malformed);
-            call.function[key] += text;
+            // Accept repeated name headers, but never coalesce argument tokens.
+            if (key !== 'name' || call.function.name !== text) call.function[key] += text;
+            requireThat(call.function[key].length <= (key === 'name' ? 64 : 4096), malformed);
           }
         });
       }
@@ -145,7 +160,8 @@
     }
     function event(block) {
       const fields = block.split(/\r?\n/).filter(line => line.startsWith('data:'));
-      if (fields.length) ingest(fields.map(line => line.slice(5).trimStart()).join('\n').trim());
+      const data = fields.map(line => line.slice(5).trimStart()).join('\n').trim();
+      if (data) ingest(data);
     }
     try {
       while (!done) {
@@ -174,7 +190,9 @@
         string(call.function.name, 64) && string(call.function.arguments, 4096), malformed);
       ids.add(call.id);
     }
-    requireThat(calls.length ? end === 'tool_calls' : end === 'stop' && content.trim(), malformed);
+    // Compatible servers can terminate a complete function call with "stop".
+    // A missing reason, length limit or content filter always fails closed.
+    requireThat(calls.length ? end === 'tool_calls' || end === 'stop' : end === 'stop' && content.trim(), malformed);
     return calls.length ? { role: 'assistant', content: content || null, tool_calls: calls }
       : { role: 'assistant', content };
   }
@@ -195,10 +213,25 @@
     return { name: id, description: action.description, parameters: action.parameters ?? fallback };
   }
 
-  async function run({ network, front, request, config, actions, peers: loaders = {}, onEvent, signal }) {
+  const sameSize = (a, b) => ['w', 'h', 'qty'].every(k => a?.[k] === b[k]);
+  // Emit only selected numerical evidence from the local offer action. Text
+  // generated by either model is never a source of verified measurements.
+  function checkedOffer(id, size, offer) {
+    if (offer?.ok !== true || offer.workshop?.id !== id || !sameSize(offer.request, size) ||
+        !between(offer.workshop.revision, 1, Number.MAX_SAFE_INTEGER) ||
+        !between(offer.total, 0, size.qty) || !between(offer.baseline, 0, offer.total) ||
+        offer.missing !== size.qty - offer.total || offer.workshop.assigned !== offer.total) return null;
+    const { total, baseline, missing } = offer;
+    return { id, revision: offer.workshop.revision, ...size, total, baseline, missing };
+  }
+
+  async function run({ network, front, request, config, actions, peers: loaders = {}, onEvent, signal, consult }) {
     validateConfig(config);
     validate(network, front);
     requireThat(string(request, 4096), 'Enter a shorter question, up to 4,096 characters.');
+    const directed = consult !== undefined;
+    requireThat(!directed || (front === 'coordinator' && peers.includes(consult)),
+      'Select one published workshop for a direct consultation.');
     const { key, model } = config;
     const router = config.url.replace(/\/$/, '');
     const controller = new AbortController();
@@ -207,30 +240,52 @@
     if (signal?.aborted) abort();
     const timeout = setTimeout(abort, limits.timeoutMs);
     const budget = 'This question reached its model or tool limit. Try a narrower question.';
+    const refused = 'No checked offer for the selected workshop. Check its approval and current request.';
+    const wrongCall = 'The model did not call the requested tool with the exact approved dimensions.';
     let requests = 0, tools = 0;
     const consulted = new Set();
+    // A model may prioritize one aspect of a shop's offer. It has no authority
+    // to book a job or state a capacity. All measurements come from the tool.
+    let directOffer;
+    function explain(answer, offer, agent) {
+      const tag=answer.trim().toUpperCase();
+      const {total,baseline,missing,workshop:w,request:q}=offer;
+      const shop=w.id==='mill'?'North Mill':'East Studio';
+      const count=total+' of '+q.qty+' panels fit at '+shop+' alone.';
+      const facts={
+        COVERAGE: count+' '+(missing?missing+' still needed. Check another workshop.':'The whole request fits in this layout.'),
+        LAYOUT: shop+' can fit '+baseline+' in the original layout and '+total+' in the proposed layout.'+(missing?' The class still needs '+missing+'.':''),
+        CUTS: count+' The proposed layout uses '+w.cuts+' of '+w.cutLimit+' allowed cuts with a '+w.kerfMm+' mm blade.'+(missing?' Shortfall: '+missing+'.':'')
+      };
+      const matched=Object.hasOwn(facts,tag);
+      event('focus',agent,matched?'ok':'blocked',matched?tag:'No supported focus');
+      return (matched?facts[tag]:'Model suggestion withheld. '+facts.COVERAGE)+' Simulation only. No stock reserved.';
+    }
 
     function safe(value) {
-      requireThat(typeof value === 'string' && !value.includes(key),
+      requireThat(typeof value === 'string' && (!key || !value.includes(key)),
         'Possible credential in data. Clear this question and check your settings.');
       return value;
     }
-    function event(type, agent, status, tool) {
-      if (!controller.signal.aborted) onEvent?.({ type, agent, status, ...(tool ? { tool } : {}) });
+    function event(type, agent, status, tool, evidence) {
+      if (!controller.signal.aborted) onEvent?.({ type, agent, status, ...(tool ? { tool } : {}),
+        ...(evidence ? { evidence } : {}) });
     }
-    async function complete(agent, messages, definitions) {
+    async function complete(agent, messages, definitions, force) {
       controller.signal.throwIfAborted();
       requireThat(++requests <= limits.requests, budget);
       const cap = router === routers[0] ? 'max_completion_tokens' : 'max_tokens';
-      const body = safe(JSON.stringify({ model, stream: true, [cap]: limits.tokens, messages,
-        ...(definitions.length ? { tools: definitions } : {}) }));
+      const body = safe(JSON.stringify({ model, stream: true, [cap]: directed && router===localRouter ? 110 : limits.tokens, messages,
+        ...(definitions.length ? { tools: definitions } : {}),
+        ...(force ? { tool_choice: { type: 'function', function: { name: force } }, parallel_tool_calls: false } : {}) }));
       requireThat(body.length <= 48000, 'This question has too much evidence for one turn.');
       event('model', agent, 'start');
       try {
         const response = await fetch(router + '/chat/completions', {
           method: 'POST', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
           cache: 'no-store', mode: 'cors', signal: controller.signal,
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body
+          headers: { 'Content-Type': 'application/json',
+            ...(router === localRouter ? {} : { Authorization: 'Bearer ' + key }) }, body
         });
         requireThat(response.ok && !response.redirected, 'Model request failed (HTTP ' + response.status +
           '). Check your key, endpoint and model, or use local mode.');
@@ -245,10 +300,39 @@
     }
 
     async function ask(graph, agent, question, registry, scope) {
+      controller.signal.throwIfAborted();
       const agents = new Map(graph.tools.map(t => [t.name, t]));
       const current = agents.get(agent);
       const allowed = current.tools.map(toolName);
-      const definitions = allowed.map(id => ({ type: 'function', function: definition(id, registry, agents) }));
+      const target = directed ? (scope ? 'website_offer' : consult) : null;
+      let approved = scope;
+      if (target) requireThat(allowed.includes(target) && graph.max_steps >= 2, refused);
+      if (target && !scope) {
+        // A direct request is an explicit UI choice, never inferred from chat.
+        // Read the approved brief before disclosing anything to the router.
+        const read = 'website_read_request';
+        requireThat(allowed.includes(read) && Object.hasOwn(loaders, consult) &&
+          typeof loaders[consult] === 'function', refused);
+        definition(read, registry, agents);
+        tools++;
+        event('tool', agent, 'start', read);
+        const brief = await registry[read].execute({}, controller.signal);
+        const { w, h, qty } = brief?.request ?? {};
+        approved = { w, h, qty };
+        const permitted = brief?.ok === true && validArgs(consult, approved) &&
+          Array.isArray(brief.approvedWorkshops) && brief.approvedWorkshops.includes(consult);
+        event('tool', agent, permitted ? 'ok' : 'blocked', read);
+        requireThat(permitted, refused);
+        question += '\nThe current request was read locally. Ask only ' + consult +
+          ' with these exact arguments: ' + JSON.stringify(approved);
+      }
+      const definitions = (target ? [target] : allowed).map(id => {
+        const fn = definition(id, registry, agents);
+        // Single-value schemas help small models, but are never trusted for authorization.
+        if (target) fn.parameters = { ...dimensions, properties: Object.fromEntries(
+          dimensions.required.map(k => [k, { type: 'integer', enum: [approved[k]] }])) };
+        return { type: 'function', function: fn };
+      });
       const messages = [
         { role: 'system', content: current.instructions },
         { role: 'user', content: safe(question) }
@@ -269,18 +353,18 @@
         }
         if (peers.includes(id)) {
           if (consulted.has(id)) return { ok: false, reason: 'Workshop already consulted this turn.' };
-          consulted.add(id);
           const load = Object.hasOwn(loaders, id) && loaders[id];
           const peer = typeof load === 'function' ? await load(args, controller.signal) : null;
           if (!peer) return { ok: false, reason: 'Workshop unavailable or permission not granted.' };
           requireThat(peer.front === id + '_planner', 'Workshop identity mismatch.');
           validate(peer.network, peer.front);
+          consulted.add(id);
           // Never include the parent's transcript, metadata or credentials.
           const answer = await ask(peer.network, peer.front, JSON.stringify(args), peer.actions, args);
           if (!answer.evidence) return { ok: false, reason: 'No checked offer was returned.' };
           return { explanation: answer.text, offer: answer.evidence };
         }
-        if (scope && ['w', 'h', 'qty'].some(k => args[k] !== scope[k])) {
+        if (scope && !sameSize(args, scope)) {
           return { ok: false, reason: 'Only the approved dimensions can be evaluated.' };
         }
         const result = await registry[id].execute(args, controller.signal);
@@ -290,17 +374,37 @@
 
       for (let step = 0; step < graph.max_steps; step++) {
         const reserve = agent === front ? 0 : 1;
-        const finalStep = step + 1 === graph.max_steps ||
+        const finalStep = (directed && step > 0) || step + 1 === graph.max_steps ||
           requests + 1 + reserve >= limits.requests || tools >= limits.tools;
-        const answer = await complete(agent, messages, finalStep ? [] : definitions);
-        if (!answer.tool_calls) return { text: answer.content, evidence };
+        const force = step === 0 ? target : null;
+        requireThat(!force || !finalStep, budget);
+        const answer = await complete(agent, messages, finalStep ? [] : definitions, force);
+        if (force) requireThat(answer.tool_calls?.length === 1 && answer.tool_calls[0].function.name === force, wrongCall);
+        if (!answer.tool_calls) {
+          if (directed) {
+            const checked=scope?evidence:directOffer;
+            requireThat(checked,refused);
+            return {text:explain(answer.content,checked,agent),evidence};
+          }
+          // This is a planning tool. Reject common operational overclaims in
+          // ordinary free text too. Advisory prose is never used for export.
+          const unsafe=/\b(?:ready to (?:proceed|start|ship|cut|fulfi[l]+)|(?:have|has|is|are|was|were|successfully) (?:been )?(?:booked|reserved|ordered|confirmed|allocated stock)|guaranteed (?:delivery|stock|supply)|(?:order|reservation|booking) (?:is )?(?:placed|accepted|confirmed))\b/i;
+          return { text: unsafe.test(answer.content)?'Model suggestion withheld. This simulation cannot confirm inventory or place an order. Review the checked layout.':answer.content, evidence };
+        }
         requireThat(!finalStep, budget);
         messages.push(answer);
         // Validate the complete set before dispatching any part of the batch.
         const calls = answer.tool_calls.map(call => {
           const id = call.function.name;
           requireThat(allowed.includes(id), 'The model requested a tool outside this agent’s policy.');
-          return { id, callId: call.id, args: JSON.parse(safe(call.function.arguments)) };
+          const raw = safe(call.function.arguments);
+          let args;
+          try { args = JSON.parse(raw); } catch { throw new Failure(force ? wrongCall : malformed); }
+          // Exact numeric objects have three separators. Reject duplicate JSON
+          // keys rather than accepting the parser's last value for a dimension.
+          if (force) requireThat(validArgs(id, args) && sameSize(args, approved) &&
+            raw.split(':').length === 4, wrongCall);
+          return { id, callId: call.id, args };
         });
         requireThat(tools + calls.length <= limits.tools, budget);
         tools += calls.length;
@@ -312,8 +416,14 @@
             const result = await dispatch(id, args);
             const content = safe(JSON.stringify(result));
             requireThat(content.length <= 12000, 'The tool result is too large to send to the model.');
+            const summary = peers.includes(id) ? checkedOffer(id, args, result.offer) : null;
+            if (force) requireThat(scope ? checkedOffer(consult, scope, result) : summary, refused);
             messages.push({ role: 'tool', tool_call_id: callId, content });
-            event(type, agent, result.ok === false ? 'blocked' : 'ok', id);
+            if(force) {
+              if(!scope) directOffer=result.offer;
+              messages.push({role:'user',content:'For the checked simulation, select the most useful next explanation. Reply with exactly one word: COVERAGE for a shortfall, LAYOUT for changed capacity, or CUTS for cutting effort. Do not write any other text.'});
+            }
+            event(type, agent, result.ok === false ? 'blocked' : 'ok', id, summary);
           } catch (error) {
             event(type, agent, 'error', id);
             throw error;
@@ -342,5 +452,5 @@
     }
   }
 
-  globalThis.CutModel = Object.freeze({ run, validate, validateConfig, limits, routers: Object.freeze(routers) });
+  globalThis.CutModel = Object.freeze({ run, validate, validateConfig, limits, localRouter, routers: Object.freeze(routers) });
 })();

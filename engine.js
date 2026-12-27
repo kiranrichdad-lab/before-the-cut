@@ -157,23 +157,33 @@
      plans.length===1?'No room to turn jobs':!count?'No panel fits':'Rotation allowed';
    return {stock:copy(stock),plans,policy:copy(policy),reason};
  }
- // Only the workshops admitted to this run can participate in a counteroffer.
- // Explore one dimension at a time, preferring the smallest successful change.
- function smallerProposal(q,offers,total,peers){
+ // A flush edge can fit when trimming a slightly shorter panel cannot.
+ // Check every allowed millimetre in order, never assuming monotonic yield.
+ function smallerProposal(q,offers,total){
    let best=null;
-   for(const d of [10,20,30,40,50]){
-     const eligible=offers.filter(o=>o.policy.flexMm>=d);
+   for(let d=1;d<=50;d++){
+     // Reuse only previously admitted snapshots. Material compatibility and
+     // room for the commissioned jobs do not depend on the new panel size.
+     const eligible=offers.filter(o=>o.plans.length&&o.policy.flexMm>=d);
      if(!eligible.length)break;
      for(const axis of ['h','w']){
        if(q[axis]-d<50)continue;
        const other={...q,[axis]:q[axis]-d};
-       const revised=eligible.map(({stock:{id}})=>offer(peers[id],id,other,d));
+       const revised=eligible.map(({stock,policy})=>({
+         stock,plans:CutMath.plans(stock,other).map(p=>cap(p,policy.cutBudget))
+       }));
+       // Only replay layouts that could improve coverage or break a tie.
+       const upper=revised.reduce((sum,o)=>sum+Math.max(0,...o.plans.map(p=>p.capacity)),0);
+       const target=best?.total??total;
+       if(upper<target||(upper===target&&best?.delta!==d))continue;
        const trial=CutMath.allocate(revised,other);
-       if(trial.total>(best?.total??total)){
-         best={request:other,total:trial.total,delta:d,participants:trial.allocations.filter(x=>x.count).map(x=>x.stock.id)};
-         if(best.total===q.qty)return best;
+       if(trial.total>(best?.total??total)||
+          (best?.delta===d&&trial.total===best.total&&trial.cuts<best.cuts)){
+         best={request:other,total:trial.total,delta:d,cuts:trial.cuts,
+           participants:trial.allocations.filter(x=>x.count).map(x=>x.stock.id)};
        }
      }
+     if(best?.total===q.qty)break;
    }
    return best;
  }
@@ -197,8 +207,8 @@
    emit('Coordinator','Combine offers',result.total+' of '+q.qty+' panels · '+result.changes+' sheets rearranged');
    let alternative=null;
    if(findAlt&&result.missing&&offers.length){
-     alternative=smallerProposal(q,offers,result.total,peers);
-     emit('Verifier','Check smaller panels',alternative?'Separate proposal · '+alternative.total+' at '+alternative.request.w+' × '+alternative.request.h+' mm. Approval required.':'No better offer within the workshops’ size limits.');
+     alternative=smallerProposal(q,offers,result.total);
+     emit('Verifier','Check smaller panels',alternative?'Separate proposal · '+alternative.total+' at '+alternative.request.w+' × '+alternative.request.h+' mm · '+alternative.cuts+' cuts. Reduce '+(alternative.request.h!==q.h?'height':'width')+' by '+alternative.delta+' mm. Approval required.':'No better offer within the workshops’ size limits.');
    }
    return {format:'before-the-cut/1',request:copy(q),offers,result,blocked,events,alternative};
  }
@@ -219,7 +229,7 @@
    const result=CutMath.allocate(doc.offers,doc.request);
    requireIt(JSON.stringify(result)===JSON.stringify(doc.result),'Totals or layouts changed.');
    if(doc.alternative!=null){
-     const expected=smallerProposal(doc.request,doc.offers,result.total,sites);
+     const expected=smallerProposal(doc.request,doc.offers,result.total);
      requireIt(JSON.stringify(expected)===JSON.stringify(doc.alternative),'The proposed size or participating workshops changed.');
    }
    return result;
@@ -229,30 +239,72 @@
    const t=text.trim().toLowerCase(),r=doc.result,q=doc.request;
    if(t.length>600) return 'Use a question under 600 characters.';
    if(/\b(book|send|purchase|buy|order|pay|change|save|delete|publish)\b/.test(t))return 'I can compare plans. Only you can change the brief or export a proposal. No orders are placed.';
-   // Capture entire numeric tokens before checking limits. A 14 mm blade
-   // must never become a 4 mm blade, nor a dimension become a quantity.
-   const sizes=t.match(/([+-]?[\d.,]+)\s*(?:mm)?\s*[x×]\s*([+-]?[\d.,]*\d)/);
-   const amount=(sizes?t.replace(sizes[0],''):t).match(/([+-]?[\d.,]*\d)\s+(?:panels?|pieces?|cards?)\b/);
-   const kerf=t.match(/([+-]?[\d.,]+)\s*mm\s*(?:wide\s*)?(?:kerf|cut|blade)\b/);
-   const reduce=t.match(/\breduce (?:each panel|both dimensions) by\s*([+-]?[\d.,]+)\s*mm\b/);
-   if(sizes||amount||kerf||reduce||/\block\b/.test(t)){
-     const values=[sizes,amount,kerf,reduce].flatMap(m=>m?m.slice(1):[]);
+   const clarify='Please specify one comparison. Try “Will 18 panels fit?”, “East Studio alone” or “Try 150 × 199 mm”.';
+   // Consume each supported measurement once. Never reuse a dimension as
+   // a count or silently ignore extra numbers, unsupported units or ranges.
+   let rest=t;
+   const take=pattern=>{
+     const match=rest.match(pattern);
+     if(match)rest=rest.replace(match[0],' ');
+     return match;
+   };
+   const sizes=take(/([+-]?[\d.,]*\d)\s*(?:mm)?\s*(?:[x×]|\bby\b)\s*([+-]?[\d.,]*\d)\s*(?:mm)?/);
+   const kerf=take(/([+-]?[\d.,]*\d)\s*mm\s*(?:wide\s*)?(?:kerf|cut|blade)\b/);
+   const thickness=take(/([+-]?[\d.,]*\d)\s*mm\s*(?:thick(?:ness)?|(?:birch\s+)?ply(?:wood)?|stock)\b/);
+   const reduce=take(/\breduce (?:each panel|both dimensions) by\s*([+-]?[\d.,]*\d)\s*mm\b/);
+   const amount=take(/([+-]?[\d.,]*\d)\s+(?:panels?|pieces?|cards?|fit)\b/)||
+     take(/\b(?:fit|supply|make|need|want|request for)\s+([+-]?[\d.,]*\d)(?=\s*[?!.]?\s*$)/);
+   if(/\d|\b(?:cm|inch|inches|feet|metres?|meters?|mm)\b/.test(rest)||
+      /\b(?:versus|vs|either|or|each workshop|each shop|per workshop|per shop)\b/.test(t))return clarify;
+
+   const named=ids.filter(id=>new RegExp('\\b'+id+'\\b').test(t));
+   const lock=/\block\b/.test(t);
+   const only=/\b(?:alone|only|solely|by itself|on its own)\b/.test(t);
+   const exclude=/\b(?:without (?:the )?(?:north |east )?(?:mill|studio)|exclude|excluding|offline|unavailable|declines?)\b/.test(t);
+   if((named.length!==1&&(only||exclude))||(exclude&&(only||lock||kerf))||
+      (!named.length&&/\b(?:this|that|one|single) (?:workshop|shop|supplier)\b/.test(t))||
+      /\b(?:not|except|neither|unlock|don't|do not)\b/.test(t))return clarify;
+   // A grain lock or blade change at one shop modifies its offer while
+   // retaining the other. "Studio alone" scopes the entire comparison.
+   const scope=named.length===1&&(only||(!lock&&!kerf))?
+     (exclude?ids.find(id=>id!==named[0]):named[0]):null;
+   if(sizes||amount||kerf||thickness||reduce||lock||scope){
+     const values=[sizes,amount,kerf,thickness,reduce].flatMap(m=>m?m.slice(1):[]);
      if(values.some(value=>!/^\d+$/.test(value)||+value<1||!Number.isSafeInteger(+value)))
        return 'Use positive whole numbers for measurements and quantities.';
      if(kerf&&+kerf[1]>8)return 'Use a blade width from 1 to 8 mm.';
      if(reduce&&sizes)return 'Choose either a panel size or a reduction.';
-     const next={...q},copySites=copy(sites);
+     const next={...q},copySites={};
      if(sizes){next.w=+sizes[1];next.h=+sizes[2]}
      if(reduce){next.w-=+reduce[1];next.h-=+reduce[1]}
      if(amount)next.qty=+amount[1];
+     if(thickness)next.thickness=+thickness[1];
      try{checkBrief(next)}catch(e){return e.message}
-     for(const id of ids)if(copySites[id]){
+     // Snapshot permissions are the upper bound, even if extra site objects
+     // are passed by a caller. No question grants access or performs I/O.
+     for(const {stock:{id}} of doc.offers){
+       if((scope&&scope!==id)||!sites[id])continue;
+       copySites[id]=copy(sites[id]);
+       if(named.length&&!named.includes(id))continue;
        const st=copySites[id].network.metadata.stock;
        if(kerf)st.kerf=+kerf[1];
-       if(/\block\b/.test(t)&&(!/mill|studio/.test(t)||t.includes(id)))st.rotate=false;
+       if(lock)st.rotate=false;
      }
-     const b=plan(school,copySites,next,{findAlt:false}).result;
-     return 'What-if only. '+(reduce?'Reducing both dimensions by '+reduce[1]+' mm. ':'')+b.total+' of '+next.qty+' panels fit at '+next.w+' × '+next.h+' mm, with '+b.missing+' missing. The current plan is unchanged.';
+     const trial=plan(school,copySites,next,{findAlt:false});
+     const active=trial.offers.map(o=>o.stock.id);
+     const missing=(scope?[scope]:named).find(id=>!active.includes(id));
+     if(missing)return label(missing)+' is unavailable or not selected. No comparison was made.';
+     if(!active.length)return 'No workshop is available. Select a workshop or reset the sample.';
+     const b=trial.result,subject=active.map(label).join(' and ')+(active.length===1?' alone':'');
+     const changes=[];
+     if(reduce)changes.push('Reducing both dimensions by '+reduce[1]+' mm.');
+     if(kerf||lock){
+       const target=(named.length?named:active).map(label).join(' and ');
+       if(kerf)changes.push(target+' with a '+kerf[1]+' mm blade.');
+       if(lock)changes.push('Grain locked at '+target+'.');
+     }
+     if(thickness)changes.push(next.thickness+' mm birch ply.');
+     return 'What-if only. '+(changes.length?changes.join(' ')+' ':'')+'With '+subject+', '+b.total+' of '+next.qty+' panels fit at '+next.w+' × '+next.h+' mm, with '+b.missing+' missing. '+b.cuts+' cuts. The current plan is unchanged.';
    }
    if(/smaller|counter|alternative|short|missing/.test(t)&&r.missing){
      const a=doc.alternative;

@@ -241,3 +241,88 @@ summary:focus-visible{outline:3px solid #1186bc;outline-offset:3px}
 #provider .actions{margin-top:13px}
 @media(min-width:900px){#provider form{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}#provider label{min-width:0}#provider :is(label:nth-of-type(3),small,p,.actions){grid-column:1/-1}}
 
+/* Lead with the comparison and keep the two decision makers visible. */
+.dot{background:transparent;border:1px solid #bdd4c8;width:8px;height:8px}
+.configured .dot{background:var(--lime);border-color:var(--lime)}
+#editBrief{display:none}
+#stage,#requestCard{scroll-margin-top:12px}
+#stage:focus-visible{outline:3px solid #086b79;outline-offset:3px}
+.unit,.step,select,input[type=text],input[type=password],#shopFields input{border-color:#7d9085}
+.switch input{background:#70837b}
+.seg button[aria-pressed=true]{background:var(--pine);color:white}
+.seg button{gap:8px;min-height:36px}
+.seg span{display:inline-grid;place-items:center;border-radius:6px;background:#dbe4dc;color:#25443a;min-width:25px;line-height:1;padding:5px 6px;font-variant-numeric:tabular-nums}
+.seg button[aria-pressed=true] span{background:var(--lime);color:#163e34}
+.sourceBar{display:flex;align-items:center;justify-content:space-between;padding:6px 17px;background:#eff6ed;border-radius:18px 18px 0 0;gap:4px;flex-wrap:wrap;border-bottom:1px solid #dce7db}
+.sourceBar button{font-size:13px;gap:7px;min-height:34px}
+.sourceBar svg{width:17px;height:17px}
+.sourceBar .quiet:hover{background:#dcebdc}
+.sourceBar button:hover span,.review:hover{text-decoration:underline;text-underline-offset:3px}
+#checks{color:#285a4b}
+.resultTop{padding-block:17px}
+#boards{padding-top:21px;padding-bottom:3px;align-items:stretch}
+#boards figure{display:flex;flex-direction:column}
+#boards figure>div:not(.unavailable){margin-block:auto}
+figcaption small{font-size:12px;line-height:1.4;letter-spacing:.005em;margin-top:1px;font-variant-numeric:tabular-nums}
+figcaption span{font-size:13px;font-variant-numeric:tabular-nums}
+#boards p{font-size:13px;margin:0 auto}
+.review{font-size:13px;color:#075f48;gap:6px;align-self:center;min-height:35px;padding:5px 10px}
+.review:after{content:'';width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+.review:hover{background:#e0eee5}
+#counter{margin:0;border-width:0 0 1px;border-radius:0;padding:16px 25px;gap:12px;flex-wrap:wrap}
+#counter>div{flex:1 1 245px}
+#counter span{font-size:13px}
+#applyAlt{background:#784114;border-color:#613110}
+#applyAlt:hover{background:#673209}
+#proofCard,.offerFoot{padding:16px 18px;border-radius:12px;background:#e8f4ea;color:var(--pine);font-size:14px;margin-top:16px}
+#proofCard b,#proofCard span,.offerFoot b{display:block}
+#proofCard .quiet{padding:3px 0 0;min-height:28px;font-size:13px}
+#offerBars{display:grid;gap:16px;margin:21px 0}
+#offerBars>div{display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center;font-size:14px}
+#offerBars meter{width:100%;height:15px;grid-column:1/-1;appearance:none;background:#e2ebe4;border-radius:5px;border:0}
+#offerBars meter::-webkit-meter-bar{background:transparent;border:0;border-radius:5px;box-shadow:none}
+#offerBars meter::-webkit-meter-optimum-value{background:#078065;border-radius:5px}
+#offerBars>div:first-child meter::-webkit-meter-optimum-value{background:#ad6b2f}
+#offerBars meter::-moz-meter-bar{background:#078065;border-radius:5px}
+#offerCard .actions{justify-content:space-between}
+#offerReview{margin-top:4px;color:#36594d}
+#offerCard .eyebrow{padding-right:25px}
+@media(max-width:1100px){
+ .sourceBar{padding-inline:9px}
+ #boards p{font-size:12px}
+ #counter{padding:13px 18px}
+ .seg button{padding-inline:10px}
+}
+@media(max-width:790px){
+ #editBrief{display:inline-flex}
+ .mast{flex-wrap:wrap;gap:8px}.mast .actions{padding-top:0;flex-wrap:wrap}
+ .sourceBar button{min-height:38px}
+ #boards p{font-size:13px}
+ #agentChat{grid-row:3}
+ #networkCard{grid-row:4}
+}
+@media(max-width:590px){
+ .sourceBar{padding:3px 8px;border-radius:14px 14px 0 0}
+ .sourceBar button{font-size:12px;gap:4px;padding:6px;min-height:40px}
+ .sourceBar svg{width:15px}
+ .mast .actions{flex-wrap:wrap;justify-content:flex-start}
+ .mast .actions button{padding-inline:9px;min-height:40px}
+ .mast p{font-size:13px}
+ #boards{padding-top:16px}
+ .review{min-height:40px}
+ .resultTop{padding:15px 17px;gap:13px}
+ .resultTop .readout{gap:12px}
+ .seg button{min-height:38px}
+ #boards figure+figure{padding-top:14px}
+ #boards figcaption{padding-inline:3%}
+}
+@media(max-width:375px){
+ .sourceBar{padding-inline:5px}
+ .sourceBar button{padding-inline:3px}
+ .sourceBar button svg{display:none}
+ .mast .actions button{font-size:12px;gap:5px;padding-inline:6px}
+ .mast .actions button svg{display:none}
+ #boards figcaption{flex-wrap:wrap}
+ .seg button{gap:6px;padding-inline:6px}
+ #offerCard .actions button{width:100%}
+}

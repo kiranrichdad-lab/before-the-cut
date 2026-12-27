@@ -234,3 +234,10 @@ summary:focus-visible{outline:3px solid #1186bc;outline-offset:3px}
  }
  @keyframes appear{from{opacity:0}to{opacity:1}}
 }
+#provider{margin-top:12px;border-top:1px solid var(--line)}
+#provider summary{padding:13px 0 3px}
+#provider p{font-size:13px;margin:9px 0}
+#provider label{margin:14px 0 10px}
+#provider .actions{margin-top:13px}
+@media(min-width:900px){#provider form{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}#provider label{min-width:0}#provider :is(label:nth-of-type(3),small,p,.actions){grid-column:1/-1}}
+

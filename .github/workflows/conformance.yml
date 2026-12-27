@@ -1,0 +1,34 @@
+name: Public site conformance
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Fetch pinned Cognizant checker
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q checker
+          git -C checker fetch --quiet --depth 1 https://github.com/cognizant-ai-labs/agentic-web.git a5efcf59148eebb7f37a97874532f9f6d03637df
+          git -C checker checkout -q --detach FETCH_HEAD
+          git -C checker rev-parse HEAD
+          node --version
+          google-chrome --version
+      - name: Validate public files and browser flow without provider credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd checker
+          status=0
+          env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 node conformance/check_site.mjs https://kiranrichdad-lab.github.io/before-the-cut/ --scripted-only --chrome "$(command -v google-chrome)" > ../report.txt 2>&1 || status=$?
+          cat ../report.txt
+          {
+            echo '### Public site check'
+            echo 'Checker a5efcf59148eebb7f37a97874532f9f6d03637df · No provider key · Scripted model only'
+            echo
+            sed 's/^/    /' ../report.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

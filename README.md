@@ -1,6 +1,6 @@
 # Before the Cut
 
-[Open the planner](https://kiranrichdad-lab.github.io/before-the-cut/) · [School network](https://kiranrichdad-lab.github.io/before-the-cut/school.network.json) · [Architecture](docs/ARCHITECTURE.md) · [Test evidence](docs/QUALITY.md) · [Apache-2.0](LICENSE)
+[Open the planner](https://kiranrichdad-lab.github.io/before-the-cut/) · [School network](https://kiranrichdad-lab.github.io/before-the-cut/school.network.json) · [Browser screenshots](https://kiranrichdad-lab.github.io/before-the-cut/docs/walkthrough.html) · [Real model test](docs/INFERENCE.md) · [Architecture](docs/ARCHITECTURE.md) · [Test evidence](docs/QUALITY.md) · [Apache-2.0](LICENSE)
 
 **Can two workshops supply a class with 12 art panels from the sheets they already plan to cut?**
 
@@ -17,9 +17,11 @@ Use the [hosted application](https://kiranrichdad-lab.github.io/before-the-cut/)
 1. Choose **Original**, then **Proposed**. Four existing pieces keep their dimensions. Each workshop contributes six school panels in the proposal.
 2. Use **Replay cuts** to see the exact straight splits on either sheet. **Top view** uses equal horizontal and vertical scale within each diagram.
 3. Lock the grain at North Mill. The shop disallows turning its two pieces. East Studio can still turn its pieces. Nine panels fit.
-4. Reset, then switch on the **4 mm blade**. Only eight panels fit. Review the proposed change to 150 × 190 mm. The original dimensions stay in force until you accept the new request.
-5. Reset and ask “What if we need 18 panels?” to test an alternative without editing the request. **Activity** shows workshop decisions and the verifier's checks.
+4. Reset, then switch on the **4 mm blade**. Only eight panels fit. Review the proposed change to 150 × 199 mm. Both shops now have a 199 mm strip. Making the panel one millimetre shorter restores twelve panels in 18 cuts. The original dimensions stay in force until you accept the new request. Acceptance rechecks the quantity, cuts and participating shops. A shop that declined this change stays excluded until reset or reconnection.
+5. Reset and ask “Can East Studio supply 12 panels alone?” to test an alternative without editing the request. **Activity** shows workshop decisions and the verifier's checks.
 6. Open **Workshops** and reduce one shop's maximum cuts to three. Applying the revision invalidates the earlier plan. **Save plan** rechecks the proposal and offers a printable summary or an auditable JSON handoff.
+
+Open **Review offer** under a sheet. The two bars compare what this shop can supply before and after rearrangement. The assignment is what the coordinator actually requests from it. Choose a smaller class size to see why the two can differ. With a model configured, **Ask North Mill** explicitly limits the discussion to that one approved shop. Ordinary questions leave the choice of tools to the model.
 
 For a two-person offline trial, the first person can edit a sample in **Workshops** and choose **Export network**. The second person selects the same workshop and uses **Review a workshop file** to inspect and apply the newer revision. The importer copies only recognized stock and policy fields, ignoring prompts and other executable material. Treat the file as unverified until you confirm its origin.
 
@@ -66,6 +68,12 @@ Configure public, anonymous HTTPS GET and CORS for every manifest, network and l
 - **Interoperability** is deliberately constrained to the supplied school and two workshop roles. Each uses a registered local action. The application is not a general-purpose Neuro SAN runtime. The same geometric witness can be checked through a [local MCP tool](docs/MCP.md) or the [offline audit CLI](docs/VERIFIER.md). Neither establishes a real supplier's identity.
 
 See [architecture and trust boundaries](docs/ARCHITECTURE.md) for the data flow.
+
+## Reproduce a real model turn without a provider key
+
+The [manual browser workflow](.github/workflows/live.yml) verifies the model download and runs an actual tool-calling Qwen3-1.7B instance on the test machine. Chrome uses the same browser runtime as the public demo. It loads North Mill from its public URL after consent. The model server is temporary and only listens on loopback. The public Pages URL has no shared model service. The local rules work there immediately.
+
+See [model test and limitations](docs/INFERENCE.md) for the evidence, the optional local setup, the two types of question and how a misleading model response led to a change.
 
 ## Geometric limits
 

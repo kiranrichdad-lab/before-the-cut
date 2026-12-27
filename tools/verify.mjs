@@ -36,14 +36,16 @@ function expected({stock, policy}, q) {
 function auditAlternative(alt, q, offers, total) {
   if (alt == null) return;
   const d = alt.delta;
-  check(inRange(d, 10, 50) && d % 10 === 0 &&
-    ['w', 'h'].some(k => equal(alt.request, {...q, [k]: q[k] - d})),
+  check(inRange(d, 1, 50) &&
+    ['w', 'h'].some(k => q[k]-d >= 50 && equal(alt.request, {...q, [k]: q[k] - d})),
     'Invalid proposed change of panel size.');
   const eligible = offers.filter(o => o.policy.flexMm >= d)
     .map(o => ({stock: o.stock, plans: expected(o, alt.request)}));
   const trial = CutMath.allocate(eligible, alt.request);
   const ids = trial.allocations.filter(a => a.count > 0).map(a => a.stock.id);
-  check(trial.total > total && trial.total === alt.total && equal(ids, alt.participants),
+  // Existing version-one handoffs may predate the alternative cut count.
+  check(trial.total > total && trial.total === alt.total && equal(ids, alt.participants) &&
+    (!Object.hasOwn(alt,'cuts') || alt.cuts===trial.cuts),
     'The smaller proposal is unsupported by the eligible workshops.');
 }
 
